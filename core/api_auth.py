@@ -72,6 +72,28 @@ def verify_api_key(raw_token: str) -> Optional[APIKey]:
     return api_key
 
 
+def _is_privileged_scope(scope: str) -> bool:
+    """Scopes a viewer session may never satisfy (role-named scopes included)."""
+    return "write" in scope or "run" in scope or "admin" in scope or scope == "analyst"
+
+
+WRITE_ROLES = ("admin", "analyst")
+
+
+def caller_can_write(*write_scopes: str) -> bool:
+    """
+    For routes whose read and write methods share one decorator: True when the
+    authenticated caller may modify data. Sessions need the analyst or admin
+    role; API keys need "admin", "analyst" or one of write_scopes.
+    """
+    from flask import g
+
+    if getattr(g, "auth_mode", "") == "api_key":
+        key_scopes = set(getattr(getattr(g, "api_key", None), "scopes", None) or [])
+        return bool(key_scopes & ({"admin", "analyst"} | set(write_scopes)))
+    return getattr(g, "role", None) in WRITE_ROLES
+
+
 def require_scope(*required_scopes: str):
     """
     Decorator for REST API endpoints.
@@ -129,7 +151,7 @@ def require_scope(*required_scopes: str):
 
                 # Viewer only has read scopes
                 if user_role == "viewer":
-                    write_scopes = {s for s in required_scopes if "write" in s or "run" in s or "admin" in s}
+                    write_scopes = {s for s in required_scopes if _is_privileged_scope(s)}
                     if write_scopes:
                         return jsonify({"error": "Forbidden", "detail": f"Write scopes not permitted for viewer: {list(write_scopes)}"}), 403
                     return f(*args, **kwargs)

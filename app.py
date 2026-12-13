@@ -4,6 +4,8 @@ Modern dark-theme web UI for WordPress Security Assessment & Posture Management
 Enterprise Multi-Tenant Edition
 """
 import os
+import hmac
+import hashlib
 import sys
 import json
 import functools
@@ -29,6 +31,7 @@ from config import (
     SESSION_COOKIE_SECURE, SESSION_COOKIE_HTTPONLY, SESSION_COOKIE_SAMESITE,
     WSA_MAX_SCHEDULE_TARGETS, SCAN_EXECUTION_BACKEND, REDIS_URL, ENVIRONMENT,
     validate_admin_password, is_postgres_configured, __version__, RELEASE_CODENAME,
+    PLATFORM_TENANT_ID,
 )
 from core.db.session import verify_operational_persistence_guard
 from core import repository
@@ -50,7 +53,7 @@ from core.lifecycle import (
     FindingStatus, RemediationStatus, RiskAcceptanceStatus, SLAStatus,
     InvalidStateTransitionError, OptimisticLockError
 )
-from core.api_auth import require_scope, generate_api_key
+from core.api_auth import require_scope, generate_api_key, caller_can_write
 from core.integrations.jira import JiraIntegration
 from core.integrations.servicenow import ServiceNowIntegration
 from core.integrations.webhook import deliver_webhook_payload
@@ -197,6 +200,51 @@ def ensure_db_and_scheduler():
         if request.endpoint not in ("setup", "static", "health", "ready", "metrics", "app_favicon"):
             return redirect(url_for("setup"))
 
+    return _revalidate_session()
+
+
+def _credential_marker(user) -> str:
+    """Short fingerprint of the stored password hash: changes on every password change."""
+    password_hash = user.password_hash if isinstance(user.password_hash, str) else ""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:24]
+
+
+def _bind_session_to_user(user) -> None:
+    session["cred_marker"] = _credential_marker(user)
+
+
+def _revalidate_session():
+    """
+    Sessions are signed client-side cookies, so their content must be checked
+    against the database on every request: a deleted, disabled or moved user,
+    or one whose password changed, loses the session immediately, and the role
+    always comes from the database rather than from the cookie.
+    """
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+    tenant_id = session.get("tenant_id")
+    user = repository.get_user_by_id(user_id, tenant_id=tenant_id) if tenant_id else None
+    marker = session.get("cred_marker")
+    valid = (
+        user is not None
+        and user.status == UserStatus.ACTIVE
+        and (marker is None or hmac.compare_digest(str(marker), _credential_marker(user)))
+    )
+    if not valid:
+        session.clear()
+        g.tenant_id = None
+        g.user_id = None
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Unauthorized", "detail": "Session is no longer valid"}), 401
+        return redirect(url_for("login"))
+
+    session["role"] = user.role.value if hasattr(user.role, "value") else str(user.role)
+    if marker is None:
+        # Sessions issued before credential binding existed: bind them now.
+        _bind_session_to_user(user)
+    return None
+
 
 @app.after_request
 def attach_correlation_id(response):
@@ -283,6 +331,7 @@ def setup():
         session["username"] = user.username
         session["role"] = "admin"
         session["tenant_id"] = "default-tenant"
+        _bind_session_to_user(user)
         csrf.generate_csrf()
 
         repository.log_audit_event(
@@ -346,6 +395,7 @@ def login():
             if hasattr(t_id, "_mock_name") or not isinstance(t_id, str):
                 t_id = "default-tenant"
             session["tenant_id"] = t_id
+            _bind_session_to_user(user)
             csrf.generate_csrf()
 
             repository.log_audit_event(
@@ -370,6 +420,27 @@ def login():
     return render_template("login.html", sso_enabled=sso_enabled)
 
 
+def _access_request_tenant(tenant_slug: str = "", username: str = "") -> str:
+    """
+    Tenant that should triage a public access / password-reset request: the
+    organization named by slug, else the tenant of the only user with that
+    username, else the platform tenant. The requester never learns which.
+    """
+    slug = (tenant_slug or "").strip()
+    if slug:
+        tenant = repository.get_tenant_by_slug(slug) or repository.get_tenant(slug)
+        if tenant and str(getattr(tenant, "status", "active")).lower() == "active":
+            return tenant.id
+    if username:
+        try:
+            matches = repository.list_users_by_username(username)
+        except Exception:
+            matches = []
+        if len(matches) == 1 and matches[0].tenant_id:
+            return matches[0].tenant_id
+    return PLATFORM_TENANT_ID
+
+
 @app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
     """SWP-12: enterprise-safe password reset request (admin-mediated)."""
@@ -377,7 +448,7 @@ def forgot_password():
         username = request.form.get("username", "").strip()
         tenant_slug = request.form.get("tenant_slug", "").strip()
         repository.log_audit_event(
-            tenant_id="default-tenant",
+            tenant_id=_access_request_tenant(tenant_slug, username),
             actor_user_id="",
             actor_username=username or "unknown",
             action="password_reset_requested",
@@ -399,8 +470,9 @@ def request_access():
         username = request.form.get("username", "").strip()
         email = request.form.get("email", "").strip()
         justification = request.form.get("justification", "").strip()
+        tenant_slug = request.form.get("tenant_slug", "").strip()
         repository.log_audit_event(
-            tenant_id="default-tenant",
+            tenant_id=_access_request_tenant(tenant_slug),
             actor_user_id="",
             actor_username=username or "unknown",
             action="account_access_requested",
@@ -447,22 +519,25 @@ def oidc_login():
 
 @app.route("/auth/oidc/callback")
 def oidc_callback():
-    from core.auth.oidc import OIDCClient
+    from core.auth.oidc import OIDCClient, OIDCValidationError
     client = OIDCClient()
     if not client.is_enabled:
         flash("Enterprise SSO / OIDC is not configured or enabled.", "error")
         return redirect(url_for("login"))
 
+    # state and nonce are single-use: drop them from the session whatever happens.
+    expected_state = session.pop("oidc_state", None)
+    expected_nonce = session.pop("oidc_nonce", None)
+
     error = request.args.get("error")
     if error:
-        err_desc = request.args.get("error_description", error)
-        flash(f"SSO authentication error: {err_desc}", "error")
+        logger.warning("OIDC provider returned error: %s", request.args.get("error_description", error)[:300])
+        flash("SSO authentication was not completed.", "error")
         return redirect(url_for("login"))
 
     code = request.args.get("code")
     state = request.args.get("state")
-    expected_state = session.get("oidc_state")
-    if not state or state != expected_state:
+    if not code or not client.validate_state(expected_state or "", state or ""):
         flash("Invalid SSO state parameter. Possible CSRF attack detected.", "error")
         return redirect(url_for("login")), 400
 
@@ -475,55 +550,110 @@ def oidc_callback():
             return redirect(url_for("login"))
 
         claims = client.decode_token_unverified(id_token)
+        client.validate_id_token_claims(claims, expected_nonce)
         profile = client.extract_user_info(claims)
-
-        # Upsert or ensure user in SentinelWP
-        user = repository.get_user_by_username(profile["username"])
-        if not user:
-            from core.models import User, UserRole, UserStatus
-            import secrets
-            from core.security import hash_password
-            dummy_pwd = secrets.token_hex(32)
-            user = User(
-                username=profile["username"],
-                password_hash=hash_password(dummy_pwd),
-                email=profile["email"],
-                role=profile["role"],
-                tenant_id=profile["tenant_id"],
-                status=UserStatus.ACTIVE,
-            )
-            repository.save_user(user)
-        else:
-            # Sync role and tenant claims on login
-            user.role = profile["role"]
-            if profile.get("tenant_id"):
-                user.tenant_id = profile["tenant_id"]
-            repository.save_user(user)
-
-        # Establish authenticated session
-        session.clear()
-        session.permanent = True
-        session["user_id"] = str(user.id)
-        session["username"] = str(user.username)
-        session["role"] = user.role.value if hasattr(user.role, "value") else str(user.role)
-        session["tenant_id"] = user.tenant_id or "default-tenant"
-        csrf.generate_csrf()
-
-        repository.log_audit_event(
-            tenant_id=session["tenant_id"],
-            actor_user_id=session["user_id"],
-            actor_username=session["username"],
-            action="user_login_sso",
-            result="success",
-            metadata={"sub": profile["sub"], "provider": client.config.issuer_url}
-        )
-        flash(f"Signed in via Enterprise SSO as {user.username}.", "success")
-        return redirect(url_for("dashboard"))
-
-    except Exception as e:
-        logger.error(f"OIDC callback error: {e}")
-        flash(f"SSO authentication failed: {str(e)}", "error")
+    except OIDCValidationError as e:
+        logger.warning("OIDC ID token rejected: %s", e)
+        flash("SSO authentication failed: the identity token could not be validated.", "error")
         return redirect(url_for("login"))
+    except Exception:
+        logger.exception("OIDC callback error")
+        flash("SSO authentication failed.", "error")
+        return redirect(url_for("login"))
+
+    user, denial = _resolve_sso_user(client, claims, profile)
+    if denial:
+        logger.warning("OIDC login denied for sub=%s: %s", profile.get("sub"), denial)
+        repository.log_audit_event(
+            tenant_id=user.tenant_id if user else PLATFORM_TENANT_ID,
+            actor_user_id=user.id if user else "",
+            actor_username=profile.get("username", ""),
+            action="user_login_sso",
+            result="denied",
+            metadata={"sub": profile.get("sub"), "provider": client.config.issuer_url, "reason": denial},
+        )
+        flash("SSO sign-in is not permitted for this account. Contact your administrator.", "error")
+        return redirect(url_for("login"))
+
+    # Establish authenticated session
+    session.clear()
+    session.permanent = True
+    session["user_id"] = str(user.id)
+    session["username"] = str(user.username)
+    session["role"] = user.role.value if hasattr(user.role, "value") else str(user.role)
+    session["tenant_id"] = user.tenant_id
+    _bind_session_to_user(user)
+    csrf.generate_csrf()
+
+    repository.log_audit_event(
+        tenant_id=session["tenant_id"],
+        actor_user_id=session["user_id"],
+        actor_username=session["username"],
+        action="user_login_sso",
+        result="success",
+        metadata={"sub": profile["sub"], "provider": client.config.issuer_url}
+    )
+    flash(f"Signed in via Enterprise SSO as {user.username}.", "success")
+    return redirect(url_for("dashboard"))
+
+
+def _resolve_sso_tenant(client, claims):
+    """
+    Tenant for an SSO login: the configured tenant claim must name an existing,
+    active tenant (by id or slug). Without it, only an explicitly configured
+    OIDC_DEFAULT_TENANT_ID is used: never an implicit default.
+    """
+    ref = client.resolve_tenant(claims, default_tenant=None) or os.getenv("OIDC_DEFAULT_TENANT_ID", "").strip()
+    if not ref:
+        return None
+    tenant = repository.get_tenant_by_id(ref) or repository.get_tenant_by_slug(ref)
+    if not tenant or str(getattr(tenant, "status", "active")).lower() != "active":
+        return None
+    return tenant
+
+
+def _resolve_sso_user(client, claims, profile):
+    """
+    Return (user, denial_reason). SSO identities are keyed on issuer + subject:
+    an SSO login never links to a local account by name, and never moves a
+    user to another tenant.
+    """
+    from core.models import User, UserRole, UserStatus
+
+    tenant = _resolve_sso_tenant(client, claims)
+    if tenant is None:
+        return None, "no_valid_tenant"
+
+    role_value = profile.get("role") if profile.get("role") in ("admin", "analyst", "viewer") else "viewer"
+    user_id = client.stable_user_id(claims)
+    user = repository.get_user_by_id(user_id)
+
+    if user is not None:
+        if user.tenant_id != tenant.id:
+            return user, "tenant_mismatch"
+        if user.status != UserStatus.ACTIVE:
+            return user, "account_inactive"
+        # The IdP is the source of truth for SSO-provisioned accounts.
+        user.role = UserRole(role_value)
+        user.email = profile.get("email", user.email)
+        repository.save_user(user)
+        return user, None
+
+    username = (profile.get("username") or profile.get("email") or user_id)[:100]
+    if repository.get_user_by_username(username, tenant_id=tenant.id):
+        username = f"{username[:90]} (sso-{user_id[-6:]})"
+    user = User(
+        id=user_id,
+        username=username,
+        # SSO-only account: this marker never matches any password.
+        password_hash="!sso-only",
+        email=profile.get("email", ""),
+        role=UserRole(role_value),
+        tenant_id=tenant.id,
+        status=UserStatus.ACTIVE,
+    )
+    repository.save_user(user)
+    return user, None
 
 
 # --- Routes: Dashboard ---
@@ -2176,12 +2306,16 @@ def settings():
             confirm_pass = request.form.get("confirm_password", "")
             if not user or not verify_password(old_pass, user.password_hash):
                 flash("Current password incorrect.", "error")
-            elif len(new_pass) < 6:
-                flash("New password must be at least 6 characters.", "error")
+            elif not validate_admin_password(new_pass)[0]:
+                flash(validate_admin_password(new_pass)[1], "error")
             elif new_pass != confirm_pass:
                 flash("New passwords do not match.", "error")
             else:
-                repository.update_user(user.id, tenant_id=tenant_id, password_hash=hash_password(new_pass))
+                new_hash = hash_password(new_pass)
+                repository.update_user(user.id, tenant_id=tenant_id, password_hash=new_hash)
+                # Other sessions of this user are invalidated; keep the current one.
+                user.password_hash = new_hash
+                _bind_session_to_user(user)
                 repository.log_audit_event(
                     tenant_id=tenant_id,
                     actor_user_id=user.id,
@@ -2211,12 +2345,8 @@ def settings():
         except Exception:
             pass
         try:
-            # Public forgot/access forms log under default-tenant; also include this workspace.
-            all_pending = repository.list_pending_access_requests(tenant_id=None, limit=100)
-            pending_access_requests = [
-                r for r in all_pending
-                if r.get("tenant_id") in (tenant_id, "default-tenant")
-            ][:50]
+            # Requests are filed under the tenant they target (see _access_request_tenant).
+            pending_access_requests = repository.list_pending_access_requests(tenant_id=tenant_id, limit=50)
         except Exception:
             pending_access_requests = []
 
@@ -2245,9 +2375,9 @@ def settings():
 @admin_required
 def handle_access_request(event_id):
     """Mark a pending password-reset or account-access request as handled."""
-    tenant_id = session.get("tenant_id", "default-tenant")
-    events = repository.list_audit_events(tenant_id=None, limit=500)
-    target = next((e for e in events if e.id == event_id), None)
+    tenant_id = session.get("tenant_id")
+    events = repository.list_audit_events(tenant_id=tenant_id, limit=500) if tenant_id else []
+    target = next((e for e in events if e.id == event_id and e.tenant_id == tenant_id), None)
     if not target or target.action not in ("password_reset_requested", "account_access_requested"):
         flash("Access request not found.", "error")
         return redirect(url_for("settings", tab="requests"))
@@ -2258,7 +2388,7 @@ def handle_access_request(event_id):
         else "account_access_handled"
     )
     repository.log_audit_event(
-        tenant_id=target.tenant_id or tenant_id,
+        tenant_id=tenant_id,
         actor_user_id=session.get("user_id", ""),
         actor_username=session.get("username", ""),
         action=handled_action,
@@ -3041,6 +3171,15 @@ def finding_detail(finding_id):
     )
 
 
+# Statuses that may only be reached through their governance workflow
+# (risk acceptance: request + approval by a different admin), never directly.
+WORKFLOW_ONLY_FINDING_STATUSES = {FindingStatus.RISK_ACCEPTED.value}
+
+
+def _is_workflow_only_status(status: str) -> bool:
+    return str(status or "").strip().upper() in WORKFLOW_ONLY_FINDING_STATUSES
+
+
 @app.route("/finding/<finding_id>/status", methods=["POST"])
 @analyst_required
 def transition_finding(finding_id):
@@ -3053,6 +3192,9 @@ def transition_finding(finding_id):
     if not new_status:
         flash("Target status is required.", "error")
         return redirect(url_for("finding_detail", finding_id=finding_id))
+    if _is_workflow_only_status(new_status):
+        flash("Risk acceptance requires an approved risk-acceptance request.", "error")
+        return redirect(url_for("finding_detail", finding_id=finding_id)), 403
 
     finding = repository.get_finding(finding_id, tenant_id=tenant_id)
     if not finding:
@@ -3730,6 +3872,11 @@ def api_v1_finding_status(finding_id):
 
     if not new_status:
         return jsonify({"error": "status field is required"}), 400
+    if _is_workflow_only_status(new_status):
+        return jsonify({
+            "error": "Forbidden",
+            "detail": "RISK_ACCEPTED is set only by approving a risk acceptance (/api/v1/risk-acceptances)",
+        }), 403
 
     try:
         updated = repository.transition_finding_status(
@@ -4134,8 +4281,8 @@ def api_v1_portfolio():
 def api_v1_discovery_scopes():
     tenant_id = g.tenant_id
     if request.method == "POST":
-        if getattr(g, "api_user", None) and g.api_user.role not in ("admin", "analyst"):
-            return jsonify({"error": "Forbidden"}), 403
+        if not caller_can_write("assets:write"):
+            return jsonify({"error": "Forbidden", "detail": "Analyst or admin role required"}), 403
         data = request.get_json() or {}
         if not data.get("name") or not data.get("root_domain"):
             return jsonify({"error": "name and root_domain are required"}), 400
@@ -4206,8 +4353,8 @@ def api_v1_get_evidence(evidence_id):
 def api_v1_business_units():
     tenant_id = g.tenant_id
     if request.method == "POST":
-        if getattr(g, "api_user", None) and g.api_user.role not in ("admin", "analyst"):
-            return jsonify({"error": "Forbidden"}), 403
+        if not caller_can_write("assets:write"):
+            return jsonify({"error": "Forbidden", "detail": "Analyst or admin role required"}), 403
         data = request.get_json() or {}
         if not data.get("name") or not data.get("code"):
             return jsonify({"error": "name and code are required"}), 400

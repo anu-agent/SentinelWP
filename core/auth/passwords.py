@@ -2,6 +2,7 @@
 Authentication and password handling
 """
 import hashlib
+import hmac
 import os
 from core.models import User, UserRole, UserStatus
 
@@ -24,9 +25,12 @@ def verify_password(password: str, password_hash: str) -> bool:
     if USE_BCRYPT and password_hash.startswith("$2"):
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     if password_hash.startswith("pbkdf2:"):
-        _, salt, stored_hash = password_hash.split(":")
+        parts = password_hash.split(":")
+        if len(parts) != 3:
+            return False
+        _, salt, stored_hash = parts
         h = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 310000)
-        return h.hex() == stored_hash
+        return hmac.compare_digest(h.hex(), stored_hash)
     return False
 
 

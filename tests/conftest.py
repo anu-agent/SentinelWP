@@ -1,4 +1,5 @@
 """Global pytest hooks for isolated, reproducible test runs."""
+import contextlib
 import os
 import sys
 import subprocess
@@ -9,6 +10,13 @@ os.environ.setdefault("SENTINELWP_DISABLE_BACKGROUND", "1")
 import pytest
 
 _POSTGRES_SCHEMA_READY = False
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "real_session_validation: do not auto-provision users for sessions written by tests",
+    )
 
 
 def _postgres_configured() -> bool:
@@ -74,3 +82,69 @@ def _reset_sqlite_connections():
             core_repo._conn = None
     except Exception:
         pass
+
+
+def _ensure_session_user(snapshot: dict) -> None:
+    """
+    The app revalidates every session against the users table. Many tests write
+    a session directly (user id, role, tenant) to exercise authorization rules;
+    give such a session a matching ACTIVE user (same id, tenant and role) so the
+    test keeps exercising the rule it was written for.
+    """
+    user_id = snapshot.get("user_id")
+    tenant_id = snapshot.get("tenant_id")
+    if not user_id or not tenant_id:
+        return
+    try:
+        from core import repository
+        from core.models import User, UserRole, UserStatus
+
+        role_value = snapshot.get("role") or snapshot.get("user_role")  # legacy key, see session_roles.py
+        role = UserRole(role_value) if role_value in ("admin", "analyst", "viewer") else UserRole.VIEWER
+        existing = repository.get_user_by_id(user_id)
+        if (
+            existing is not None
+            and existing.tenant_id == tenant_id
+            and existing.role == role
+            and existing.status == UserStatus.ACTIVE
+        ):
+            return
+        username = existing.username if existing is not None else str(snapshot.get("username") or user_id)
+        clash = repository.get_user_by_username(username, tenant_id=tenant_id)
+        if clash is not None and clash.id != user_id:
+            username = str(user_id)
+        repository.save_user(User(
+            id=user_id,
+            tenant_id=tenant_id,
+            username=username,
+            password_hash=existing.password_hash if existing is not None else "x",
+            email=existing.email if existing is not None else "",
+            role=role,
+            status=UserStatus.ACTIVE,
+        ))
+    except Exception:
+        # Repository mocked or unavailable: leave the test to its own setup.
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _provision_session_users(request, monkeypatch):
+    if request.node.get_closest_marker("real_session_validation"):
+        yield
+        return
+    from flask.testing import FlaskClient
+
+    original = FlaskClient.session_transaction
+
+    @contextlib.contextmanager
+    def session_transaction(self, *args, **kwargs):
+        with original(self, *args, **kwargs) as sess:
+            yield sess
+            # Real logins always set a tenant; legacy tests that omit it meant the default one.
+            if sess.get("user_id") and not sess.get("tenant_id"):
+                sess["tenant_id"] = "default-tenant"
+            snapshot = dict(sess)
+        _ensure_session_user(snapshot)
+
+    monkeypatch.setattr(FlaskClient, "session_transaction", session_transaction)
+    yield

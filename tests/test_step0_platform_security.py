@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app
@@ -85,11 +87,13 @@ class TestWholeDatabaseOperations(_Base):
         resp = self.client.post("/admin/database/import", data={"confirm_replace": "1"})
         self.assertEqual(resp.status_code, 403)
 
+    @pytest.mark.real_session_validation
     def test_session_without_tenant_is_not_platform_admin(self):
         with self.client.session_transaction() as sess:
             sess["user_id"] = "u-x"
             sess["role"] = "admin"
-        self.assertEqual(self.client.get("/admin/database/export").status_code, 403)
+        # Rejected by session revalidation (no tenant) before reaching the route.
+        self.assertIn(self.client.get("/admin/database/export").status_code, (302, 403))
 
     def test_platform_admin_can_export_database(self):
         self._login(PLATFORM)

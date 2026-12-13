@@ -6,13 +6,27 @@ claims parsing, RBAC role mapping, and multi-tenant claim routing.
 """
 import os
 import json
+import time
 import base64
+import hashlib
 import logging
 import secrets
 from typing import Optional, Dict, Any, List
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 logger = logging.getLogger("sentinelwp.auth.oidc")
+
+# Clock skew tolerated when checking exp / iat (seconds).
+ID_TOKEN_LEEWAY_SECONDS = 120
+
+
+class OIDCValidationError(ValueError):
+    """Raised when an ID token fails OIDC Core 3.1.3.7 validation."""
+
+
+def _is_local_host(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1")
 
 # Default Role Hierarchy (highest to lowest)
 ROLE_HIERARCHY = ["admin", "analyst", "auditor", "viewer"]
@@ -186,11 +200,18 @@ class OIDCClient:
             "client_secret": self.config.client_secret,
         }
 
+        # The ID token signature is not checked: OIDC Core 3.1.3.7 (6) allows TLS
+        # server validation of the token endpoint to stand in for it, because the
+        # token comes straight from the IdP over an authenticated channel. That
+        # only holds over verified HTTPS, so refuse anything else.
+        if urlparse(token_endpoint).scheme != "https" and not _is_local_host(token_endpoint):
+            raise OIDCValidationError("OIDC token endpoint must use HTTPS")
+
         try:
             import requests
-            resp = requests.post(token_endpoint, data=data, timeout=10)
+            resp = requests.post(token_endpoint, data=data, timeout=10, verify=True)
             if resp.status_code != 200:
-                logger.error(f"OIDC token exchange failed: {resp.status_code} - {resp.text}")
+                logger.error("OIDC token exchange failed: %s - %s", resp.status_code, resp.text[:500])
                 raise ValueError(f"Token exchange failed with status {resp.status_code}")
             return resp.json()
         except Exception as e:
@@ -211,6 +232,63 @@ class OIDCClient:
         padded = payload_b64 + "=" * (-len(payload_b64) % 4)
         decoded_bytes = base64.urlsafe_b64decode(padded)
         return json.loads(decoded_bytes.decode("utf-8"))
+
+    def expected_issuer(self) -> str:
+        return (os.getenv("OIDC_EXPECTED_ISSUER", "") or self.config.issuer_url).rstrip("/")
+
+    def validate_id_token_claims(
+        self,
+        claims: Dict[str, Any],
+        expected_nonce: Optional[str],
+        now: Optional[float] = None,
+    ) -> None:
+        """
+        Validate ID token claims per OIDC Core 3.1.3.7: iss, aud, azp, exp, iat,
+        nonce and sub. Raises OIDCValidationError on the first failure.
+        """
+        now = time.time() if now is None else now
+
+        iss = str(claims.get("iss", "")).rstrip("/")
+        if not iss or iss != self.expected_issuer():
+            raise OIDCValidationError("ID token issuer mismatch")
+
+        aud = claims.get("aud")
+        audiences = aud if isinstance(aud, list) else [aud]
+        if self.config.client_id not in audiences:
+            raise OIDCValidationError("ID token audience mismatch")
+        if len(audiences) > 1 and claims.get("azp") != self.config.client_id:
+            raise OIDCValidationError("ID token authorized party mismatch")
+
+        try:
+            exp = float(claims["exp"])
+        except (KeyError, TypeError, ValueError):
+            raise OIDCValidationError("ID token has no valid exp claim")
+        if exp < now - ID_TOKEN_LEEWAY_SECONDS:
+            raise OIDCValidationError("ID token expired")
+        iat = claims.get("iat")
+        if iat is not None:
+            try:
+                if float(iat) > now + ID_TOKEN_LEEWAY_SECONDS:
+                    raise OIDCValidationError("ID token issued in the future")
+            except (TypeError, ValueError):
+                raise OIDCValidationError("ID token has an invalid iat claim")
+
+        token_nonce = claims.get("nonce")
+        if not expected_nonce or not isinstance(token_nonce, str) or not secrets.compare_digest(
+            token_nonce, expected_nonce
+        ):
+            raise OIDCValidationError("ID token nonce mismatch")
+
+        if not str(claims.get("sub", "")).strip():
+            raise OIDCValidationError("ID token has no subject")
+
+    @staticmethod
+    def stable_user_id(claims: Dict[str, Any]) -> str:
+        """Deterministic local user id for an IdP identity: issuer + subject, never display names."""
+        iss = str(claims.get("iss", "")).rstrip("/")
+        sub = str(claims.get("sub", ""))
+        digest = hashlib.sha256(f"{iss}\n{sub}".encode("utf-8")).hexdigest()
+        return f"oidc-{digest[:32]}"
 
     def map_claims_to_role(self, claims: Dict[str, Any]) -> str:
         """
@@ -255,15 +333,15 @@ class OIDCClient:
         # Default fallback
         return "viewer"
 
-    def resolve_tenant(self, claims: Dict[str, Any], default_tenant: str = "default-tenant") -> str:
-        """Extract multi-tenant routing identifier from claims."""
+    def resolve_tenant(self, claims: Dict[str, Any], default_tenant: Optional[str] = "default-tenant") -> Optional[str]:
+        """
+        Extract the tenant identifier from the configured tenant claim only.
+        Generic claims such as org / organization are not trusted: in many IdPs
+        users can influence them.
+        """
         tenant_val = claims.get(self.config.tenant_claim)
         if tenant_val and isinstance(tenant_val, str) and tenant_val.strip():
             return tenant_val.strip()
-        # Fallback to org or organization
-        alt_tenant = claims.get("org") or claims.get("organization") or claims.get("tenant")
-        if alt_tenant and isinstance(alt_tenant, str) and alt_tenant.strip():
-            return alt_tenant.strip()
         return default_tenant
 
     def extract_user_info(self, claims: Dict[str, Any]) -> Dict[str, Any]:
