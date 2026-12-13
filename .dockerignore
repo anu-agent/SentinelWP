@@ -55,3 +55,4 @@ nginx/certs/
 # Disposable test target volumes / pilots
 wordpress/
 mariadb/
+data/.secret_key

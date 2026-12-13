@@ -98,6 +98,32 @@ def admin_required(f):
     return wrapper
 
 
+def is_platform_admin(role: Optional[str], tenant_id: Optional[str]) -> bool:
+    """
+    True only for an admin of the platform tenant (config.PLATFORM_TENANT_ID).
+    The tenant must be explicit: a missing tenant never defaults to the platform one.
+    """
+    from config import PLATFORM_TENANT_ID
+
+    return role == "admin" and bool(tenant_id) and tenant_id == PLATFORM_TENANT_ID
+
+
+def session_is_platform_admin() -> bool:
+    return "user_id" in session and is_platform_admin(session.get("role"), session.get("tenant_id"))
+
+
+def platform_admin_required(f):
+    """Requires an admin of the platform tenant: for whole-instance and cross-tenant operations."""
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+        if not session_is_platform_admin():
+            abort(403)
+        return f(*args, **kwargs)
+    return wrapper
+
+
 # --- Scan Authorization Guardrail ---
 
 def verify_scan_authorization(

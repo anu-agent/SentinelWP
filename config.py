@@ -4,6 +4,7 @@ WordPress Security Auditor Pro - Configuration & Enterprise Hardening
 import os
 import sys
 import logging
+import secrets
 from pathlib import Path
 
 logger = logging.getLogger("sentinelwp.config")
@@ -176,18 +177,55 @@ def get_validated_secret_key(environment: str | None = None) -> str:
                 "FATAL: Production mode requires a secure WSA_SECRET_KEY environment variable "
                 "with at least 32 characters. Default or weak secrets are strictly rejected."
             )
-        # Development / test permissive fallback
-        if not raw_key:
-            raw_key = DEFAULT_INSECURE_SECRET
+        # Development / test: never sign sessions with a public or guessable key.
+        # Use a random per-install key persisted under data/ so sessions survive
+        # restarts and are shared by every worker of the same install.
         logger.warning(
-            "SECURITY WARNING: Running in non-production environment with insecure or default secret key. "
+            "SECURITY WARNING: WSA_SECRET_KEY is missing or weak; using a generated per-install key. "
             "Set WSA_SECRET_KEY to a secure 32+ character random string for production deployments."
         )
+        return _load_or_create_install_secret()
 
     return raw_key
 
 
+def _load_or_create_install_secret() -> str:
+    """Return a random secret persisted at WSA_SECRET_KEY_FILE (default data/.secret_key)."""
+    path = Path(os.getenv("WSA_SECRET_KEY_FILE", str(DATA_DIR / ".secret_key")))
+    try:
+        existing = path.read_text(encoding="utf-8").strip()
+        if not is_weak_secret(existing):
+            return existing
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("Cannot read %s (%s); using an ephemeral secret key.", path, exc)
+        return secrets.token_hex(32)
+
+    new_key = secrets.token_hex(32)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # O_EXCL: if another worker created the file first, read theirs instead.
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(new_key)
+        return new_key
+    except FileExistsError:
+        existing = path.read_text(encoding="utf-8").strip()
+        if not is_weak_secret(existing):
+            return existing
+        logger.warning("%s holds a weak secret; using an ephemeral secret key.", path)
+        return new_key
+    except OSError as exc:
+        logger.warning("Cannot write %s (%s); using an ephemeral secret key.", path, exc)
+        return new_key
+
+
 SECRET_KEY = get_validated_secret_key()
+
+# Platform (super-admin) scope: admins of this tenant may manage other tenants
+# and the whole-instance database. Every other tenant admin is tenant-scoped.
+PLATFORM_TENANT_ID = os.getenv("WSA_PLATFORM_TENANT_ID", "default-tenant").strip() or "default-tenant"
 
 # Session Cookie Hardening
 SESSION_COOKIE_SECURE = os.getenv(

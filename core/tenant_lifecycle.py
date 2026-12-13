@@ -12,6 +12,13 @@ from core.models import AuditEvent
 logger = logging.getLogger("sentinelwp.tenant_lifecycle")
 
 
+def _is_protected_tenant(tenant_id: str) -> bool:
+    """The bootstrap tenant and the platform tenant can never be offboarded."""
+    from config import PLATFORM_TENANT_ID
+
+    return tenant_id in ("default-tenant", PLATFORM_TENANT_ID)
+
+
 def soft_delete_tenant(tenant_id: str, actor_id: str = "system", reason: str = "") -> Dict[str, Any]:
     """
     Soft-deletes/suspends a tenant.
@@ -24,8 +31,8 @@ def soft_delete_tenant(tenant_id: str, actor_id: str = "system", reason: str = "
     if not tenant:
         raise ValueError(f"Tenant '{tenant_id}' not found.")
 
-    if tenant_id == "default-tenant":
-        raise ValueError("Cannot offboard default-tenant.")
+    if _is_protected_tenant(tenant_id):
+        raise ValueError(f"Cannot offboard protected tenant '{tenant_id}'.")
 
     # 1. Update tenant status to disabled
     repository.update_tenant(tenant_id, status="disabled")
@@ -85,8 +92,8 @@ def hard_delete_tenant(tenant_id: str, actor_id: str = "system", confirmation: s
     if confirmation != tenant_id:
         raise ValueError(f"Confirmation '{confirmation}' does not match tenant ID '{tenant_id}'.")
 
-    if tenant_id == "default-tenant":
-        raise ValueError("Cannot delete default-tenant.")
+    if _is_protected_tenant(tenant_id):
+        raise ValueError(f"Cannot delete protected tenant '{tenant_id}'.")
 
     tenant = repository.get_tenant_by_id(tenant_id)
     if not tenant:

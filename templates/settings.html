@@ -291,12 +291,15 @@
         </div>
         <p style="font-size:11px; color:var(--text-muted); margin-bottom:12px; word-break:break-all;">Path: {{ stats.path | default('data/wsa.db') }}</p>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            {% if is_platform_admin %}
             <a href="{{ url_for('admin_database_export') }}" class="btn btn-primary btn-sm">Export Database (.db Snapshot)</a>
+            {% endif %}
             <a href="{{ url_for('admin_export_db') }}" class="btn btn-secondary btn-sm">Export Excel Archive</a>
         </div>
     </div>
 
     <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:24px;">
+        {% if is_platform_admin %}
         <h3 style="font-size:18px; font-weight:600; margin:0 0 8px 0;">Restore SQLite Snapshot</h3>
         <p style="font-size:13px; color:var(--text-muted); margin:0 0 16px 0;">Upload a previously exported <code>.db</code> / <code>.sqlite3</code> file. A pre-import backup is created automatically.</p>
         <form method="POST" action="{{ url_for('admin_database_import') }}" enctype="multipart/form-data">
@@ -309,6 +312,7 @@
             <button type="submit" class="btn btn-secondary btn-sm">Restore Database Snapshot</button>
         </form>
         <hr style="border:none; border-top:1px solid var(--border); margin:20px 0;">
+        {% endif %}
         <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Legacy Excel import (findings/scans merge):</p>
         <form method="POST" action="{{ url_for('admin_import_db') }}" enctype="multipart/form-data" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

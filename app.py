@@ -43,6 +43,7 @@ from core.models import (
 from core.canonical import canonicalize_url
 from core.authorization import (
     login_required, analyst_required, admin_required,
+    platform_admin_required, session_is_platform_admin, is_platform_admin,
     verify_scan_authorization, enforce_tenant_object, get_current_tenant_id
 )
 from core.lifecycle import (
@@ -140,6 +141,7 @@ def inject_workspace_context():
         "current_tenant": tenant,
         "current_tenant_id": tenant_id,
         "current_user_role": session.get("role", "viewer"),
+        "is_platform_admin": session_is_platform_admin(),
         "app_version": __version__,
         "release_codename": RELEASE_CODENAME,
     }
@@ -2395,7 +2397,7 @@ def admin_purge_db():
 
 
 @app.route("/admin/database/export", methods=["GET"])
-@admin_required
+@platform_admin_required
 def admin_database_export():
     """Download live SQLite database backup snapshot (.db)."""
     import shutil
@@ -2438,7 +2440,7 @@ def admin_database_export():
 
 
 @app.route("/admin/database/import", methods=["POST"])
-@admin_required
+@platform_admin_required
 def admin_database_import():
     """Upload and restore SQLite database snapshot with format validation."""
     import shutil
@@ -4036,7 +4038,7 @@ def api_v1_rotate_api_key():
 
 @app.route("/tenants/<tenant_id>/offboard", methods=["POST"])
 @login_required
-@admin_required
+@platform_admin_required
 def offboard_tenant(tenant_id):
     from core.tenant_lifecycle import soft_delete_tenant, hard_delete_tenant
     action = request.form.get("action", "soft")
@@ -4059,6 +4061,11 @@ def offboard_tenant(tenant_id):
 @require_scope("admin")
 def api_v1_delete_tenant(tenant_id):
     from core.tenant_lifecycle import soft_delete_tenant, hard_delete_tenant
+    # Cross-tenant operation: only the platform tenant may call it. A session
+    # caller must also hold the admin role (require_scope only blocks viewers).
+    caller_role = "admin" if getattr(g, "auth_mode", "") == "api_key" else getattr(g, "role", None)
+    if not is_platform_admin(caller_role, getattr(g, "tenant_id", None)):
+        return jsonify({"error": "Forbidden", "detail": "Platform administrator required"}), 403
     hard = request.args.get("hard", "false").lower() == "true"
     confirmation = request.headers.get("X-Confirmation", "") or (request.json.get("confirmation", "") if (request.is_json and request.json) else "")
     reason = (request.json.get("reason", "") if (request.is_json and request.json) else "") or "API request"

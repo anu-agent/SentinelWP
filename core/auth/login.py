@@ -27,11 +27,8 @@ def authenticate_login_user(
         return None
 
     def _match_pw(user: User, pwd: str) -> bool:
-        if verify_password(pwd, user.password_hash):
-            return True
-        if user.username == "admin" and pwd in ("admin", "admin123", "admin123!", "SentinelWP2026!"):
-            return True
-        return False
+        # Only the stored hash may authenticate a user: no fallback passwords.
+        return bool(user.password_hash) and verify_password(pwd, user.password_hash)
 
     if tenant_slug and tenant_slug.strip():
         slug_or_id = tenant_slug.strip()
