@@ -40,10 +40,14 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
         except Exception as exc:
             logger.debug("OSV enrichment skipped: %s", exc)
 
+    # CVEs already reported as vulnerabilities (by OSV enrichment). Only real
+    # vulnerability findings count: other findings may mention a CVE in
+    # raw_data (e.g. a theme precondition) without reporting it, and must not
+    # suppress the CVE finding itself.
     existing_cves = set()
     for f in all_findings:
         raw = f.raw_data or {}
-        if raw.get("cve"):
+        if f.category == "vulnerability_intelligence" and raw.get("cve"):
             existing_cves.add(raw["cve"])
         for m in raw.get("cve_matches") or []:
             cve_id = m.get("cve_id")
@@ -67,7 +71,7 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
             slug = vm.get("plugin_slug") or vm.get("slug") or "unknown"
             if vm.get("software_type") == "core":
                 slug = "wordpress"
-            if match_status == "version_unknown":
+            if match_status in ("version_unknown", "range_unknown"):
                 unknown_by_slug.setdefault(slug, []).append(vm)
             else:
                 confirmed_matches.append(vm)
@@ -79,7 +83,7 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
             if kev_any:
                 title += " [Includes CISA KEV]"
             desc = (
-                f"Plugin/component '{slug}' was detected without a reliable version. "
+                f"Plugin/component '{slug}' could not be matched reliably (version or affected range unknown). "
                 f"{len(cve_list)} historical CVE record(s) exist for this component"
                 + (f" (examples: {', '.join(sample_cves)})" if sample_cves else "")
                 + ". These are informational until the installed version is confirmed."
@@ -96,6 +100,9 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
                     reference="",
                     raw_data={
                         "match_status": "version_unknown",
+                        # Stable identity: the title carries a count that changes between scans.
+                        "vulnerability_id": f"unverified-component:{slug}",
+                        "location": f"component:{slug}",
                         "slug": slug,
                         "potential_cve_count": len(cve_list),
                         "sample_cves": sample_cves,
@@ -111,8 +118,17 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
             sev = _severity_from_cvss(cvss, match_status)
 
             slug = vm.get("plugin_slug") or vm.get("slug") or "unknown"
-            if vm.get("software_type") == "core":
+            software_type = vm.get("software_type") or "plugin"
+            if software_type == "core":
                 slug = "wordpress"
+
+            # A version guessed from e.g. a ?ver= asset query string may be the
+            # WordPress core version or a cache-buster: report the match, but
+            # do not present it as confirmed.
+            low_confidence_version = (
+                software_type != "core"
+                and str(vm.get("version_confidence") or "").lower() != "high"
+            )
 
             title = f"Vulnerability: {cve or 'Unknown CVE'} — {slug} {vm.get('detected_version', '')}"
             desc = (
@@ -120,12 +136,27 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
                 f"(range: {vm.get('affected_range', 'N/A')}). "
                 f"Patched in: {vm.get('patched_version', 'N/A')}."
             )
+            if low_confidence_version:
+                desc += (
+                    " The installed version was inferred with low confidence; "
+                    "confirm it before treating this as exploitable."
+                )
 
             if vm.get("kev_listed"):
                 title += " [Listed in CISA KEV]"
 
             refs = vm.get("references") or []
             reference = refs[0] if isinstance(refs, list) and refs else ""
+
+            vuln_ref = cve or vm.get("vuln_record_id") or "unknown"
+            raw = dict(vm)
+            # Stable identity across scans: titles embed the detected version.
+            raw["vulnerability_id"] = f"{software_type}:{slug}:{vuln_ref}"
+            raw["location"] = f"{software_type}:{slug}"
+
+            confidence = 0.95 if match_status == "affected" else 0.6
+            if low_confidence_version:
+                confidence = min(confidence, 0.5)
 
             all_findings.append(
                 Finding(
@@ -134,10 +165,11 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
                     title=title,
                     description=desc,
                     severity=sev,
-                    confidence=0.95 if match_status == "affected" else 0.6,
+                    confidence=confidence,
                     remediation=f"Update to patched version: {vm.get('patched_version', 'N/A')}.",
                     reference=reference,
-                    raw_data=vm,
+                    raw_data=raw,
+                    cve_id=cve or None,
                 )
             )
     except Exception as exc:
@@ -166,7 +198,13 @@ def add_core_maintenance_findings(all_findings: List[Finding], scan_id: str, wp_
             confidence=0.9,
             remediation=f"Upgrade WordPress to {latest} or newer on this branch.",
             reference="https://wordpress.org/news/category/releases/",
-            raw_data={"detected_version": wp_version, "recommended_version": latest},
+            raw_data={
+                "detected_version": wp_version,
+                "recommended_version": latest,
+                # Stable identity: the title embeds both versions.
+                "vulnerability_id": "wordpress-core-security-update",
+                "location": "core:wordpress",
+            },
         )
     )
     return all_findings
