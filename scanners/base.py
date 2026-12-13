@@ -239,6 +239,57 @@ def is_safe_target_url(url: str, resolve_dns: bool = True) -> Tuple[bool, str]:
     return True, ""
 
 
+def _discard_body(resp) -> None:
+    """Close a response whose body is not needed (e.g. an intermediate redirect)."""
+    try:
+        resp.close()
+    except Exception:
+        pass
+
+
+def _load_body_capped(resp, limit: int, url: str) -> bool:
+    """
+    Read a streamed response body, keeping at most `limit` bytes (after
+    decompression, so compression bombs are bounded too). An oversized body is
+    cut, flagged with resp.body_truncated = True and its connection dropped; the
+    response is still returned so callers see the status and headers, e.g. a
+    large exposed database dump is still reported. Returns False if reading
+    failed, in which case the response must not be used.
+    """
+    if not isinstance(resp, requests.Response):
+        return True  # test doubles and already-loaded responses
+    if resp._content_consumed:
+        resp.body_truncated = False
+        return True
+
+    chunks = []
+    total = 0
+    truncated = False
+    try:
+        for chunk in resp.iter_content(chunk_size=64 * 1024):
+            if not chunk:
+                continue
+            remaining = limit - total
+            if len(chunk) > remaining:
+                chunks.append(chunk[:remaining])
+                truncated = True
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    except requests.RequestException as exc:
+        logger.debug("Failed reading response body from %s: %s", url, exc)
+        _discard_body(resp)
+        return False
+
+    resp._content = b"".join(chunks)
+    resp._content_consumed = True
+    resp.body_truncated = truncated
+    if truncated:
+        logger.warning("Response body from %s exceeded %s bytes; truncated", url, limit)
+        _discard_body(resp)
+    return True
+
+
 # Backward-compatible helper
 def _is_safe_target(url: str) -> bool:
     safe, _ = is_safe_target_url(url, resolve_dns=True)
@@ -250,13 +301,33 @@ class BaseScanner(ABC):
 
     def __init__(self, target_url: str):
         self.target_url = target_url.rstrip("/")
-        self.session = requests.Session()
-        self.session.headers.update({"User-Agent": USER_AGENT})
-        self.session.verify = os.getenv("WSA_SCANNER_TLS_VERIFY", "false").lower() in ("true", "1", "yes")
+        from scanners.safe_http import create_scanner_session
+
+        # Target TLS is not verified by default on purpose: scanners must reach
+        # sites with broken certificates (TLSScanner reports those). Calls to
+        # trusted third-party services pass verify=True explicitly.
+        self.session = create_scanner_session(
+            USER_AGENT,
+            verify=os.getenv("WSA_SCANNER_TLS_VERIFY", "false").lower() in ("true", "1", "yes"),
+        )
         self.findings: list = []
         self.scan_log: list = []
 
         self._log("Scanner initialized", scanner=self.__class__.__name__)
+
+    def close(self) -> None:
+        """Release pooled connections. Safe to call more than once."""
+        try:
+            self.session.close()
+        except Exception:
+            pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
 
     def _log(self, message: str, **kwargs):
         """Append a structured log entry."""
@@ -297,6 +368,9 @@ class BaseScanner(ABC):
                 req_kwargs = dict(kwargs)
                 req_kwargs["timeout"] = timeout
                 req_kwargs["allow_redirects"] = False
+                # Stream so the body size limit applies while downloading,
+                # not after the whole body is already in memory.
+                req_kwargs["stream"] = True
 
                 if current_method == "GET":
                     resp = self.session.get(current_url, **req_kwargs)
@@ -313,29 +387,6 @@ class BaseScanner(ABC):
             if resp is None:
                 return None
 
-            # Response size guardrail (Content-Length pre-check + actual body size)
-            try:
-                cl_header = resp.headers.get("Content-Length")
-                if cl_header is not None and int(cl_header) > MAX_HTTP_RESPONSE_BYTES:
-                    logger.warning(
-                        "Response Content-Length %s exceeds limit %s for %s",
-                        cl_header,
-                        MAX_HTTP_RESPONSE_BYTES,
-                        current_url,
-                    )
-                    resp.close()
-                    return None
-                if len(resp.content or b"") > MAX_HTTP_RESPONSE_BYTES:
-                    logger.warning(
-                        "Response body exceeds limit %s bytes for %s",
-                        MAX_HTTP_RESPONSE_BYTES,
-                        current_url,
-                    )
-                    resp.close()
-                    return None
-            except (ValueError, TypeError):
-                pass
-
             # Handle redirects manually if allowed
             is_redirect = getattr(resp, "is_redirect", False) or getattr(resp, "status_code", 0) in (301, 302, 303, 307, 308)
             headers = getattr(resp, "headers", {})
@@ -343,6 +394,8 @@ class BaseScanner(ABC):
                 redirect_count += 1
                 if redirect_count > self.MAX_REDIRECTS:
                     logger.warning("Maximum redirect limit (%d) exceeded for %s", self.MAX_REDIRECTS, url)
+                    if current_method != "HEAD" and not _load_body_capped(resp, MAX_HTTP_RESPONSE_BYTES, current_url):
+                        return None
                     return resp
 
                 location = headers["Location"]
@@ -354,9 +407,12 @@ class BaseScanner(ABC):
                     kwargs.pop("data", None)
                     kwargs.pop("json", None)
 
+                _discard_body(resp)
                 current_url = next_url
                 continue
 
+            if current_method != "HEAD" and not _load_body_capped(resp, MAX_HTTP_RESPONSE_BYTES, current_url):
+                return None
             return resp
 
     def _get(self, url: str, **kwargs) -> Optional[requests.Response]:

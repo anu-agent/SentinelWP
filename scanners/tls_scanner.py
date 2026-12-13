@@ -7,6 +7,7 @@ import warnings
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 from scanners.base import BaseScanner
+from scanners.safe_http import guarded_create_connection  # validates the IP at connect time
 from core.models import Severity
 
 
@@ -36,7 +37,7 @@ class TLSScanner(BaseScanner):
     def _check_certificate(self, hostname: str, port: int):
         try:
             ctx = ssl.create_default_context()
-            with socket.create_connection((hostname, port), timeout=10) as sock:
+            with guarded_create_connection(hostname, port, 10) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                     cert = ssock.getpeercert()
                     if cert:
@@ -106,7 +107,7 @@ class TLSScanner(BaseScanner):
                         ctx = ssl.SSLContext(legacy_proto)  # type: ignore[arg-type]
                     ctx.check_hostname = False
                     ctx.verify_mode = ssl.CERT_NONE
-                    with socket.create_connection((hostname, port), timeout=5) as sock:
+                    with guarded_create_connection(hostname, port, 5) as sock:
                         with ctx.wrap_socket(sock) as _:
                             self._emit_deprecated_protocol_finding(name)
                 except (ssl.SSLError, socket.error, OSError):
@@ -122,7 +123,7 @@ class TLSScanner(BaseScanner):
                     warnings.simplefilter("ignore", DeprecationWarning)
                     ctx.minimum_version = tls_version
                     ctx.maximum_version = tls_version
-                with socket.create_connection((hostname, port), timeout=5) as sock:
+                with guarded_create_connection(hostname, port, 5) as sock:
                     with ctx.wrap_socket(sock, server_hostname=hostname) as _:
                         self._emit_deprecated_protocol_finding(name)
             except (ssl.SSLError, socket.error, OSError):

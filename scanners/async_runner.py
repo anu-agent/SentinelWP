@@ -78,6 +78,7 @@ def _execute_async_scan(scan_id: str, target_url: str, initiated_by: str, scan_m
     for idx, scanner_cls in enumerate(scanners, 1):
         step_name = scanner_cls.__name__
         _update_progress(scan_id, f"Running {step_name}", idx, total_steps, status="running")
+        scanner = None
         try:
             scanner = scanner_cls(target_url)
             # Match orchestrator: active probes only for safe-active / full.
@@ -107,6 +108,9 @@ def _execute_async_scan(scan_id: str, target_url: str, initiated_by: str, scan_m
                 confidence=0.5,
             )
             all_findings.append(err_finding)
+        finally:
+            if scanner is not None:
+                scanner.close()
 
     # Single authoritative post-process path (OSV gate + local intel + scoring).
     scan = repository.get_scan(scan_id)

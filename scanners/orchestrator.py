@@ -186,6 +186,7 @@ def run_scan(
     all_findings = []
 
     for scanner_cls in scanners_to_run:
+        scanner = None
         try:
             scanner = scanner_cls(target_url)
             # DETECT-GAP-003 / DETECT-GAP-004: enable active probing only for
@@ -220,6 +221,9 @@ def run_scan(
                 confidence=0.5,
             )
             all_findings.append(err_finding)
+        finally:
+            if scanner is not None:
+                scanner.close()
 
     # Determine WP status and core version exclusively from WordPressDetector finding
     wp_detector_findings = [

@@ -49,7 +49,8 @@ class DNSScanner(BaseScanner):
         """Query DNS TXT records using Google's DNS-over-HTTPS API."""
         url = f"https://dns.google/resolve?name={name}&type=TXT"
         try:
-            resp = self._get(url, timeout=5)
+            # Third-party resolver: always verify TLS, or the answers could be forged in transit.
+            resp = self._get(url, timeout=5, verify=True)
             if resp and resp.status_code == 200:
                 data = resp.json()
                 records = []
