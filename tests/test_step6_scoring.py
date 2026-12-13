@@ -68,7 +68,7 @@ def test_false_positive_findings_are_not_scored():
 def test_marking_false_positive_rescores_the_scan():
     repository.init_db()
     tenant_id = f"t-score-{uuid.uuid4().hex[:6]}"
-    repository.create_tenant(Tenant(id=tenant_id, name="Score", slug=f"score-{uuid.uuid4().hex[:6]}"))
+    repository.create_tenant(Tenant(id=tenant_id, name="Score", slug=f"score-{uuid.uuid4().hex[:12]}"))
     scan = ScanResult(tenant_id=tenant_id, target_url="https://score.test", status=ScanStatus.COMPLETED)
     finding = Finding(scan_id=scan.id, tenant_id=tenant_id, category="exposure", title="Debug log",
                       severity=Severity.CRITICAL, confidence=0.95, status="OPEN")

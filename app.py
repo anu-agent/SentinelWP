@@ -51,7 +51,8 @@ from core.authorization import (
 )
 from core.lifecycle import (
     FindingStatus, RemediationStatus, RiskAcceptanceStatus, SLAStatus,
-    InvalidStateTransitionError, OptimisticLockError
+    InvalidStateTransitionError, OptimisticLockError, FalsePositiveJustificationError,
+    FALSE_POSITIVE_MIN_JUSTIFICATION,
 )
 from core.api_auth import require_scope, generate_api_key, caller_can_write
 from core.integrations.jira import JiraIntegration
@@ -136,6 +137,15 @@ def _reject_unsafe_scan_target_at_submission(
     return message
 
 
+@app.template_filter("fmt_dt")
+def fmt_dt(value, seconds=False):
+    """Render an ISO timestamp as 'YYYY-MM-DD HH:MM' (or with seconds)."""
+    if not value:
+        return ""
+    text = str(value).replace("T", " ")
+    return text[:19] if seconds else text[:16]
+
+
 @app.context_processor
 def inject_workspace_context():
     tenant_id = session.get("tenant_id", "default-tenant")
@@ -147,6 +157,7 @@ def inject_workspace_context():
         "is_platform_admin": session_is_platform_admin(),
         "app_version": __version__,
         "release_codename": RELEASE_CODENAME,
+        "fp_min_justification": FALSE_POSITIVE_MIN_JUSTIFICATION,
     }
 
 
@@ -3197,6 +3208,7 @@ def finding_detail(finding_id):
     remediation_actions = repository.get_remediation_actions(remediation.id, tenant_id=tenant_id) if remediation else []
     risk_acceptance = repository.get_risk_acceptance_by_finding(finding_id, tenant_id=tenant_id)
     tickets = repository.get_ticket_references_for_finding(finding_id, tenant_id=tenant_id)
+    user_names = _tenant_user_names(tenant_id)
 
     return render_template(
         "finding_detail.html",
@@ -3208,7 +3220,18 @@ def finding_detail(finding_id):
         remediation_actions=remediation_actions,
         risk_acceptance=risk_acceptance,
         tickets=tickets,
+        user_names=user_names,
+        false_positive_actor=user_names.get(finding.false_positive_by, finding.false_positive_by or ""),
     )
+
+
+def _tenant_user_names(tenant_id: str) -> dict:
+    """Map user id -> username for the tenant, so pages show names, not ids."""
+    try:
+        return {u.id: u.username for u in repository.list_users(tenant_id=tenant_id) if u.username}
+    except Exception:
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
+        return {}
 
 
 # Statuses that may only be reached through their governance workflow
@@ -3257,6 +3280,9 @@ def transition_finding(finding_id):
     except InvalidStateTransitionError as iste:
         flash(f"Invalid transition: {iste}", "error")
         return redirect(url_for("finding_detail", finding_id=finding_id)), 409
+    except FalsePositiveJustificationError as fpe:
+        flash(str(fpe), "error")
+        return redirect(url_for("finding_detail", finding_id=finding_id)), 400
     except Exception as e:
         flash(f"Error: {e}", "error")
         return redirect(url_for("finding_detail", finding_id=finding_id)), 400
@@ -3907,7 +3933,9 @@ def api_v1_finding_status(finding_id):
 
     data = request.get_json() or {}
     new_status = data.get("status")
-    comment = data.get("comment", "")
+    comment = data.get("comment") or ""
+    if not isinstance(comment, str):
+        return jsonify({"error": "comment must be a string"}), 400
     expected_version = data.get("expected_version")
 
     if not new_status:
@@ -3937,6 +3965,8 @@ def api_v1_finding_status(finding_id):
         return jsonify({"error": "Conflict", "detail": str(ole)}), 409
     except InvalidStateTransitionError as iste:
         return jsonify({"error": "Conflict", "detail": str(iste)}), 409
+    except FalsePositiveJustificationError as fpe:
+        return jsonify({"error": "Justification required", "detail": str(fpe)}), 400
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 

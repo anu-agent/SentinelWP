@@ -194,11 +194,11 @@
         <input type="hidden" name="tab" value="{{ active_tab }}"/>
         <div style="flex:2; min-width:200px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Search CVE / Title</label>
-            <input type="text" name="search" value="{{ filters.search or '' }}" placeholder="Search by title, CVE, plugin..." style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="search" value="{{ filters.search or '' }}" placeholder="Search by title, CVE, plugin..." style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="flex:1; min-width:130px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Severity</label>
-            <select name="severity" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="severity" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Severities</option>
                 <option value="critical" {% if filters.severity == 'critical' %}selected{% endif %}>Critical</option>
                 <option value="high" {% if filters.severity == 'high' %}selected{% endif %}>High</option>
@@ -208,7 +208,7 @@
         </div>
         <div style="flex:1; min-width:130px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Status</label>
-            <select name="status" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="status" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Statuses</option>
                 <option value="OPEN" {% if filters.status == 'OPEN' %}selected{% endif %}>Open</option>
                 <option value="IN_PROGRESS" {% if filters.status == 'IN_PROGRESS' %}selected{% endif %}>In Progress</option>
@@ -218,7 +218,7 @@
         </div>
         <div style="flex:1; min-width:130px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">SLA State</label>
-            <select name="sla_status" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="sla_status" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All SLA</option>
                 <option value="ON_TRACK" {% if filters.sla_status == 'ON_TRACK' %}selected{% endif %}>On Track</option>
                 <option value="WARNING" {% if filters.sla_status == 'WARNING' %}selected{% endif %}>Warning</option>

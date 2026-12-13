@@ -426,7 +426,9 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
         metadata: Optional[dict] = None,
         expected_version: Optional[int] = None,
     ) -> Finding:
-        from core.lifecycle import validate_transition
+        from core.lifecycle import (
+            validate_transition, require_false_positive_justification, apply_false_positive_fields,
+        )
         from core.sla import evaluate_finding_sla_status
 
         with session_scope() as session:
@@ -441,11 +443,15 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
             old_status = finding.status
             target_status = new_status.upper().strip()
 
+            if target_status == FindingStatus.FALSE_POSITIVE.value:
+                comment = require_false_positive_justification(comment)
+
             validate_transition(old_status, target_status)
 
             now_iso = datetime.now(timezone.utc).isoformat()
             finding.status = target_status
             finding.updated_at = now_iso
+            apply_false_positive_fields(finding, old_status, target_status, actor_user_id, comment, now_iso)
 
             if target_status == FindingStatus.RISK_ACCEPTED.value:
                 finding.sla_status = SLAStatus.PAUSED.value

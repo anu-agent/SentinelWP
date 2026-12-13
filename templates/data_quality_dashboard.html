@@ -49,7 +49,7 @@
                 <td style="padding:12px 16px; font-family:monospace; color:var(--accent);">{{ issue.issue_type }}</td>
                 <td style="padding:12px 16px; text-transform:capitalize;">{{ issue.entity_type }} ({{ issue.entity_id[:8] }})</td>
                 <td style="padding:12px 16px;">{{ issue.description }}</td>
-                <td style="padding:12px 16px; color:var(--text-muted);">{{ issue.detected_at[:16] }}</td>
+                <td style="padding:12px 16px; color:var(--text-muted);">{{ issue.detected_at|fmt_dt }}</td>
             </tr>
             {% else %}
             <tr>

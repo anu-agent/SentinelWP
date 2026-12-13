@@ -385,7 +385,7 @@ html[data-theme="light"] a.swp-mcard {
             {% for site in top_vulnerable_sites %}
             <a class="swp-asset-row" href="{% if site.asset_id %}{{ url_for('asset_detail', asset_id=site.asset_id) }}{% else %}#{% endif %}">
                 {% if site.asset_id %}
-                <img class="swp-favicon" src="{{ url_for('asset_favicon', asset_id=site.asset_id) }}" alt="" loading="lazy" width="22" height="22" onerror="this.style.opacity=0.35">
+                <img class="swp-favicon" src="{{ url_for('asset_favicon', asset_id=site.asset_id) }}" alt="" loading="lazy" width="22" height="22" onerror="this.style.visibility='hidden'">
                 {% else %}
                 <span class="swp-favicon" style="display:inline-block;width:22px;height:22px;border-radius:5px;background:var(--bg-hover);"></span>
                 {% endif %}
@@ -401,7 +401,7 @@ html[data-theme="light"] a.swp-mcard {
             <p style="font-size:13px; color:var(--text-muted); padding:24px 8px; text-align:center;">No scored assets yet.</p>
             {% endif %}
         </div>
-        <div class="swp-chart-box" style="height:120px; margin-top:12px;">
+        <div class="swp-chart-box" style="height:120px; margin-top:12px;"{% if top_vulnerable_sites %} hidden{% endif %}>
             <canvas id="topSitesBarChart" aria-label="Top vulnerable assets chart"></canvas>
         </div>
     </div>
@@ -640,6 +640,7 @@ document.addEventListener("DOMContentLoaded", function() {
                                 return (chart.data.labels || []).map(function(label, i) {
                                     return {
                                         text: label + '  ' + (sevData[i] || 0),
+                                        fontColor: chart.options.plugins.legend.labels.color,
                                         fillStyle: bg[i],
                                         strokeStyle: bg[i],
                                         hidden: false,
@@ -996,10 +997,10 @@ document.addEventListener("DOMContentLoaded", function() {
         <th style="text-align:right;">Actions</th>
     </tr>
     <tr class="filter-row" style="background: rgba(15, 23, 42, 0.4);">
-        <th style="padding:6px 8px;"><input type="text" data-col="0" placeholder="Filter target..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 8px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;"></th>
-        <th style="padding:6px 8px;"><input type="text" data-col="1" placeholder="Score..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;"></th>
+        <th style="padding:6px 8px;"><input type="text" data-col="0" placeholder="Filter target..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 8px; font-size:11px;"></th>
+        <th style="padding:6px 8px;"><input type="text" data-col="1" placeholder="Score..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; font-size:11px;"></th>
         <th style="padding:6px 8px;">
-            <select data-col="2" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;">
+            <select data-col="2" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; font-size:11px;">
                 <option value="">All</option>
                 <option value="A">A</option>
                 <option value="B">B</option>
@@ -1010,14 +1011,14 @@ document.addEventListener("DOMContentLoaded", function() {
             </select>
         </th>
         <th style="padding:6px 8px;">
-            <select data-col="3" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;">
+            <select data-col="3" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; font-size:11px;">
                 <option value="">All</option>
                 <option value="WP">WP Only</option>
                 <option value="Not WordPress">Not WP</option>
             </select>
         </th>
         <th style="padding:6px 8px;">
-            <select data-col="4" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;">
+            <select data-col="4" onchange="filterTableColumns()" style="width:100%; padding:4px 4px; font-size:11px;">
                 <option value="">All</option>
                 <option value="completed">Completed</option>
                 <option value="running">Running</option>
@@ -1025,8 +1026,8 @@ document.addEventListener("DOMContentLoaded", function() {
                 <option value="pending">Pending</option>
             </select>
         </th>
-        <th style="padding:6px 8px;"><input type="text" data-col="5" placeholder="Filter date..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;"></th>
-        <th style="padding:6px 8px;"><input type="text" data-col="6" placeholder="Filter WHOIS..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; background:var(--bg-dark); border:1px solid var(--border); border-radius:4px; color:var(--text-primary); font-size:11px;"></th>
+        <th style="padding:6px 8px;"><input type="text" data-col="5" placeholder="Filter date..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; font-size:11px;"></th>
+        <th style="padding:6px 8px;"><input type="text" data-col="6" placeholder="Filter WHOIS..." onkeyup="filterTableColumns()" style="width:100%; padding:4px 6px; font-size:11px;"></th>
         <th style="padding:6px 8px; text-align:right;">
             <button type="button" onclick="clearTableColumnFilters()" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;">Reset</button>
         </th>
@@ -1054,7 +1055,7 @@ document.addEventListener("DOMContentLoaded", function() {
         {% endif %}
     </td>
     <td><span class="badge badge-info">{{ s.status.value if s.status.value is defined else s.status }}</span></td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.started_at[:16] }}</td>
+    <td style="color:var(--text-muted);font-size:12px;">{{ s.started_at|fmt_dt }}</td>
     <td style="font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ s.whois_info or '-' }}">{{ s.whois_info or '-' }}</td>
     <td style="text-align:right;"><a href="{{ url_for('scan_detail', scan_id=s.id) }}" class="btn btn-secondary btn-sm">View</a></td>
 </tr>

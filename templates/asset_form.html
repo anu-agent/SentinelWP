@@ -29,11 +29,11 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px;">
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Display Name</label>
-                <input type="text" name="display_name" value="{{ asset.display_name if asset else '' }}" placeholder="e.g. Corporate Blog, Customer Portal" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <input type="text" name="display_name" value="{{ asset.display_name if asset else '' }}" placeholder="e.g. Corporate Blog, Customer Portal" style="width:100%; padding:10px 14px; font-size:14px;">
             </div>
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Environment</label>
-                <select name="environment" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <select name="environment" style="width:100%; padding:10px 14px; font-size:14px;">
                     <option value="production" {% if asset and asset.environment == 'production' %}selected{% endif %}>Production</option>
                     <option value="staging" {% if asset and asset.environment == 'staging' %}selected{% endif %}>Staging</option>
                     <option value="development" {% if asset and asset.environment == 'development' %}selected{% endif %}>Development</option>
@@ -45,17 +45,17 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px;">
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Business Owner</label>
-                <input type="text" name="business_owner" value="{{ asset.business_owner if asset else '' }}" placeholder="Department or owner email" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <input type="text" name="business_owner" value="{{ asset.business_owner if asset else '' }}" placeholder="Department or owner email" style="width:100%; padding:10px 14px; font-size:14px;">
             </div>
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Technical Owner</label>
-                <input type="text" name="technical_owner" value="{{ asset.technical_owner if asset else '' }}" placeholder="Lead engineer or DevOps team" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <input type="text" name="technical_owner" value="{{ asset.technical_owner if asset else '' }}" placeholder="Lead engineer or DevOps team" style="width:100%; padding:10px 14px; font-size:14px;">
             </div>
         </div>
 
         <div style="margin-bottom:20px;">
             <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Business Unit</label>
-            <select name="business_unit_id" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+            <select name="business_unit_id" style="width:100%; padding:10px 14px; font-size:14px;">
                 <option value="">— Unassigned —</option>
                 {% for bu in business_units|default([]) %}
                 <option value="{{ bu.id }}" {% if asset and asset.business_unit_id == bu.id %}selected{% endif %}>
@@ -71,7 +71,7 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px;">
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Criticality</label>
-                <select name="criticality" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <select name="criticality" style="width:100%; padding:10px 14px; font-size:14px;">
                     <option value="critical" {% if asset and asset.criticality == 'critical' %}selected{% endif %}>Critical (Mission-Critical Tier 1)</option>
                     <option value="high" {% if asset and asset.criticality == 'high' %}selected{% endif %}>High (Key Service Tier 2)</option>
                     <option value="medium" {% if not asset or asset.criticality == 'medium' %}selected{% endif %}>Medium (Standard Tier 3)</option>
@@ -80,7 +80,7 @@
             </div>
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Data Classification</label>
-                <select name="data_classification" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <select name="data_classification" style="width:100%; padding:10px 14px; font-size:14px;">
                     <option value="public" {% if asset and asset.data_classification == 'public' %}selected{% endif %}>Public</option>
                     <option value="internal" {% if asset and asset.data_classification == 'internal' %}selected{% endif %}>Internal</option>
                     <option value="confidential" {% if not asset or asset.data_classification == 'confidential' %}selected{% endif %}>Confidential</option>
@@ -92,7 +92,7 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px;">
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Internet Exposure</label>
-                <select name="internet_exposure" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <select name="internet_exposure" style="width:100%; padding:10px 14px; font-size:14px;">
                     <option value="external" {% if not asset or asset.internet_exposure == 'external' %}selected{% endif %}>External (Publicly Accessible)</option>
                     <option value="internal" {% if asset and asset.internet_exposure == 'internal' %}selected{% endif %}>Internal (Intranet / VPN only)</option>
                     <option value="restricted" {% if asset and asset.internet_exposure == 'restricted' %}selected{% endif %}>Restricted (IP Allowlisted)</option>
@@ -100,7 +100,7 @@
             </div>
             <div>
                 <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-primary);">Tags</label>
-                <input type="text" name="tags" value="{{ asset.tags if asset else '' }}" placeholder="ecommerce, marketing, legacy" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;">
+                <input type="text" name="tags" value="{{ asset.tags if asset else '' }}" placeholder="ecommerce, marketing, legacy" style="width:100%; padding:10px 14px; font-size:14px;">
             </div>
         </div>
 
@@ -117,11 +117,11 @@
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
                     <div>
                         <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Authorization Valid Until</label>
-                        <input type="date" name="auth_valid_until" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                        <input type="date" name="auth_valid_until" style="width:100%; padding:8px 12px; font-size:13px;">
                     </div>
                     <div>
                         <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Request Budget Limit</label>
-                        <input type="number" name="auth_request_budget" value="1000" min="100" max="50000" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                        <input type="number" name="auth_request_budget" value="1000" min="100" max="50000" style="width:100%; padding:8px 12px; font-size:13px;">
                     </div>
                 </div>
             </div>

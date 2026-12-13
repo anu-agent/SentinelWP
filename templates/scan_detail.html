@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-header">
     <h2>Scan: {{ scan.target_url }}</h2>
-    <p>Scan ID: {{ scan.id[:8] }} | {{ scan.started_at[:16] }} | Mode: <span class="badge badge-info">{{ scan.scan_mode }}</span></p>
+    <p>Scan ID: {{ scan.id[:8] }} | {{ scan.started_at|fmt_dt }} | Mode: <span class="badge badge-info">{{ scan.scan_mode }}</span></p>
 </div>
 
 <!-- Live Progress Bar if scan is running -->
@@ -76,7 +76,7 @@
         </div>
         <div style="background:var(--bg-primary);padding:10px;border-radius:4px;">
             <div style="color:var(--text-muted);">Timeline</div>
-            <div style="font-weight:600;margin-top:2px;">Queued: {{ job.queued_at[:19]|replace('T', ' ') }}</div>
+            <div style="font-weight:600;margin-top:2px;">Queued: {{ job.queued_at|fmt_dt(true) }}</div>
         </div>
     </div>
 
@@ -118,7 +118,7 @@
     </div>
     <div class="stat-card">
         <div class="label">WHOIS Info</div>
-        <div class="value" style="font-size:13px;word-break:break-all;" title="{{ scan.whois_info or 'Unknown' }}">{{ scan.whois_info or 'Unknown/Not Checked' }}</div>
+        <div class="value" style="font-size:13px;overflow-wrap:anywhere;" title="{{ scan.whois_info or 'Unknown' }}">{{ scan.whois_info or 'Unknown/Not Checked' }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Scan Mode</div>
@@ -194,7 +194,7 @@
                 <button class="btn btn-secondary btn-sm" type="button" onclick="event.stopPropagation(); toggleFindingDetails('details-{{ f.id }}')">Details</button>
                 <form method="POST" action="{{ url_for('delete_finding', finding_id=f.id) }}" style="display:inline;" onsubmit="event.stopPropagation(); return confirm('Delete this finding?')">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-danger btn-sm">Del</button>
+                    <button type="submit" class="btn btn-danger-ghost btn-sm" title="Delete finding">Delete</button>
                 </form>
             </div>
         </td>

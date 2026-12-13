@@ -59,11 +59,11 @@
         <input type="hidden" name="tab" value="database"/>
         <div style="flex:2; min-width:220px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Search CVE / Keyword / Plugin</label>
-            <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="e.g. CVE-2024-, elementor, sql injection..." style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="e.g. CVE-2024-, elementor, sql injection..." style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Software Type</label>
-            <select name="software_type" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="software_type" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Types</option>
                 <option value="plugin" {% if request.args.get('software_type') == 'plugin' %}selected{% endif %}>Plugin</option>
                 <option value="theme" {% if request.args.get('software_type') == 'theme' %}selected{% endif %}>Theme</option>
@@ -192,13 +192,13 @@
                 <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">
                     Wordfence Intelligence v3 API Key
                 </label>
-                <input type="password" name="wordfence_api_key" value="{{ wf_key }}" placeholder="Enter Wordfence API Key" style="width: 100%; padding: 8px 12px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-primary); font-size: 13px;">
+                <input type="password" name="wordfence_api_key" value="{{ wf_key }}" placeholder="Enter Wordfence API Key" style="width: 100%; padding: 8px 12px; font-size: 13px;">
             </div>
             <div>
                 <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">
                     NVD API Key (Optional)
                 </label>
-                <input type="password" name="nvd_api_key" value="{{ nvd_key }}" placeholder="Enter NVD API Key" style="width: 100%; padding: 8px 12px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-primary); font-size: 13px;">
+                <input type="password" name="nvd_api_key" value="{{ nvd_key }}" placeholder="Enter NVD API Key" style="width: 100%; padding: 8px 12px; font-size: 13px;">
             </div>
         </div>
         <div style="display: flex; justify-content: flex-end;">

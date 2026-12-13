@@ -50,8 +50,8 @@ class TestPhase4ExposureAndRemediationGovernance(unittest.TestCase):
         # Two distinct workspaces to test tenant isolation & IDOR
         self.tenant_a = f"tenant-alpha-{uuid.uuid4().hex[:6]}"
         self.tenant_b = f"tenant-beta-{uuid.uuid4().hex[:6]}"
-        repository.create_tenant(Tenant(id=self.tenant_a, name="Alpha Corp", slug=f"alpha-{uuid.uuid4().hex[:4]}"))
-        repository.create_tenant(Tenant(id=self.tenant_b, name="Beta Corp", slug=f"beta-{uuid.uuid4().hex[:4]}"))
+        repository.create_tenant(Tenant(id=self.tenant_a, name="Alpha Corp", slug=f"alpha-{uuid.uuid4().hex[:12]}"))
+        repository.create_tenant(Tenant(id=self.tenant_b, name="Beta Corp", slug=f"beta-{uuid.uuid4().hex[:12]}"))
 
         self.asset_a = repository.ensure_asset("https://alpha.example.com", self.tenant_a)
         self.asset_b = repository.ensure_asset("https://beta.example.com", self.tenant_b)

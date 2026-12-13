@@ -13,7 +13,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">
             <label for="targets">Target URLs (one per line)</label>
-            <textarea name="targets" id="targets" rows="6" required placeholder="https://example.com&#10;https://shop.example.com&#10;blog.example.com" style="width:100%;box-sizing:border-box;font-family:monospace;padding:10px;background:var(--bg-secondary);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius);"></textarea>
+            <textarea name="targets" id="targets" rows="6" required placeholder="https://example.com&#10;https://shop.example.com&#10;blog.example.com" style="width:100%; box-sizing:border-box; padding:10px;"></textarea>
             <small style="color:var(--text-muted);display:block;margin-top:4px;">One authorized target per line. Duplicate URLs are ignored.</small>
         </div>
         <div class="form-group">
@@ -57,8 +57,8 @@
     <td><strong>{{ s.target_url }}</strong></td>
     <td><span class="badge badge-info">{{ s.scan_mode }}</span></td>
     <td>Every {{ s.interval_hours }}h</td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.last_run_at[:16] if s.last_run_at else 'Never' }}</td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.next_run_at[:16] if s.next_run_at else 'Pending' }}</td>
+    <td style="color:var(--text-muted);font-size:12px;">{{ s.last_run_at|fmt_dt if s.last_run_at else 'Never' }}</td>
+    <td style="color:var(--text-muted);font-size:12px;">{{ s.next_run_at|fmt_dt if s.next_run_at else 'Pending' }}</td>
     <td>
         {% if s.enabled %}
         <span class="badge badge-info">Active</span>

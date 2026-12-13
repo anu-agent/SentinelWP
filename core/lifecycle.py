@@ -68,6 +68,43 @@ class OptimisticLockError(Exception):
         super().__init__(msg)
 
 
+FALSE_POSITIVE_MIN_JUSTIFICATION = 10
+
+
+class FalsePositiveJustificationError(ValueError):
+    """Raised when a finding is marked FALSE_POSITIVE without a justification."""
+
+
+def require_false_positive_justification(comment: Optional[str]) -> str:
+    """Return the stripped justification, or raise if it is missing or too short.
+
+    A false positive removes the finding from the score and closes its SLA,
+    so the analyst must record why.
+    """
+    text = (comment or "").strip()
+    if len(text) < FALSE_POSITIVE_MIN_JUSTIFICATION:
+        raise FalsePositiveJustificationError(
+            "A justification of at least "
+            f"{FALSE_POSITIVE_MIN_JUSTIFICATION} characters is required to mark a finding as false positive."
+        )
+    return text
+
+
+def apply_false_positive_fields(finding, old_status: str, target_status: str,
+                                actor_user_id: str, comment: str, now_iso: str) -> None:
+    """Record (or clear) the false-positive justification on the finding."""
+    fp = FindingStatus.FALSE_POSITIVE.value
+    if target_status == fp:
+        finding.false_positive_reason = comment.strip()
+        finding.false_positive_by = actor_user_id
+        finding.false_positive_at = now_iso
+    elif str(old_status or "").upper() == fp:
+        finding.false_positive_reason = None
+        finding.false_positive_by = None
+        finding.false_positive_at = None
+        finding.false_positive_valid_until = None
+
+
 # Explicit, strict transition graph
 ALLOWED_FINDING_TRANSITIONS: Dict[FindingStatus, Set[FindingStatus]] = {
     FindingStatus.NEW: {

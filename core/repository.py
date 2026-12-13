@@ -29,7 +29,8 @@ from core.models import (
 from core.canonical import canonicalize_url
 from core.lifecycle import (
     FindingStatus, RemediationStatus, RiskAcceptanceStatus, SLAStatus,
-    validate_transition, can_transition, InvalidStateTransitionError, OptimisticLockError
+    validate_transition, can_transition, InvalidStateTransitionError, OptimisticLockError,
+    require_false_positive_justification, apply_false_positive_fields,
 )
 from core.fingerprint import compute_finding_fingerprint
 from core.db.adapter import adapter_dispatch
@@ -2155,11 +2156,15 @@ def transition_finding_status(
     old_status = finding.status
     target_status = new_status.upper().strip()
 
+    if target_status == FindingStatus.FALSE_POSITIVE.value:
+        comment = require_false_positive_justification(comment)
+
     validate_transition(old_status, target_status)
 
     now_iso = datetime.now(timezone.utc).isoformat()
     finding.status = target_status
     finding.updated_at = now_iso
+    apply_false_positive_fields(finding, old_status, target_status, actor_user_id, comment, now_iso)
 
     if target_status == FindingStatus.RISK_ACCEPTED.value:
         finding.sla_status = SLAStatus.PAUSED.value

@@ -81,7 +81,7 @@
                         {% if req.tenant_slug %}<div>Tenant: {{ req.tenant_slug }}</div>{% endif %}
                         {% if not req.email and not req.justification and not req.tenant_slug %}<span style="color:var(--text-muted);">—</span>{% endif %}
                     </td>
-                    <td style="color:var(--text-muted); font-size:12px;">{{ req.created_at[:19] if req.created_at else '-' }}</td>
+                    <td style="color:var(--text-muted); font-size:12px;">{{ req.created_at|fmt_dt(true) if req.created_at else '-' }}</td>
                     <td style="text-align:right;">
                         <form method="POST" action="{{ url_for('handle_access_request', event_id=req.id) }}" style="display:inline;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -245,7 +245,7 @@
             <tbody>
                 {% for e in audit_events %}
                 <tr>
-                    <td style="color:var(--text-muted); font-size:12px; font-family:monospace;">{{ e.created_at[:19].replace('T', ' ') }}</td>
+                    <td style="color:var(--text-muted); font-size:12px; font-family:monospace;">{{ e.created_at|fmt_dt(true) }}</td>
                     <td><strong>{{ e.actor_username or 'system' }}</strong></td>
                     <td><code>{{ e.action }}</code></td>
                     <td>{{ e.resource_type }} #{{ e.resource_id[:8] if e.resource_id else '-' }}</td>

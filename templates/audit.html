@@ -16,11 +16,11 @@
     <form method="GET" action="{{ url_for('audit_log') }}" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
         <div style="flex:1; min-width:160px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Actor Username</label>
-            <input type="text" name="actor" value="{{ filters.actor_username or '' }}" placeholder="Filter by username..." style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="actor" value="{{ filters.actor_username or '' }}" placeholder="Filter by username..." style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="flex:1; min-width:160px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Action</label>
-            <select name="action" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="action" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Actions</option>
                 <option value="user_login" {% if filters.action == 'user_login' %}selected{% endif %}>User Login</option>
                 <option value="user_logout" {% if filters.action == 'user_logout' %}selected{% endif %}>User Logout</option>
@@ -43,7 +43,7 @@
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Result</label>
-            <select name="result" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="result" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Results</option>
                 <option value="success" {% if filters.result == 'success' %}selected{% endif %}>Success</option>
                 <option value="denied" {% if filters.result == 'denied' %}selected{% endif %}>Denied</option>
@@ -75,7 +75,7 @@
         {% for ev in events %}
         <tr style="border-bottom:1px solid var(--border); transition:background 0.15s;" onmouseover="this.style.background='var(--bg-hover)'" onmouseout="this.style.background='transparent'">
             <td style="padding:12px 14px; font-family:monospace; color:var(--text-muted); white-space:nowrap;">
-                {{ ev.created_at[:19].replace('T', ' ') }}
+                {{ ev.created_at|fmt_dt(true) }}
             </td>
             <td style="padding:12px 14px; font-weight:600;">
                 {{ ev.actor_username or 'system' }}

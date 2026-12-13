@@ -23,13 +23,23 @@ All notable changes to SentinelWP are documented in this file.
 - PostgreSQL adapter: user management methods, `get_scan` with findings, `ensure_default_tenant`, asset monitoring/posture columns mapped in the ORM.
 - Duplicate business-unit codes rejected (409 / flash) instead of silently replacing the existing unit.
 
+### Added
+- Mandatory justification for false positives: `FALSE_POSITIVE` transitions need a comment of at least 10 characters (`FalsePositiveJustificationError`, UI flash + HTTP 400, API `400 {"error": "Justification required"}`); reason, author and timestamp are stored in `false_positive_reason/by/at`, shown on the finding page and cleared when the finding is reopened. SQLite and PostgreSQL backends.
+- `fmt_dt` Jinja filter for readable timestamps.
+
+### UI
+- Design system overhaul in `templates/base.html`: new dark/light tokens, theme-aware badges (`color-mix`), consistent inputs/selects with focus ring and custom arrow, button variants (`btn-ghost`, `btn-danger-ghost`), flash messages with icons and dismiss for `success`/`error`/`danger`/`warning`/`info`, uppercase table headers, accessible user menu, skip link, reduced-motion and print styles.
+- Responsive layout: off-canvas sidebar with a top bar below 1024 px; login, password reset, access request and setup pages centred without the sidebar offset.
+- Finding page: redesigned header and lifecycle bar (the status select no longer stretches across the card), live hint when a justification is required, false-positive justification panel, user names instead of ids.
+- Fixed: Settings content overflowing to the right, dashboard severity legend unreadable, duplicated "Highest Risk Assets" chart, broken favicon icons, link colour leaking into link-buttons in light mode, inline form controls ignoring the theme.
+
 ### Removed
 - Dead `core/auth.py` module and the disabled `scanners/bruteforce_scanner.py`; the `full` profile is an explicit alias of `safe-active`.
 
 ### Changed
 - Severity: username enumeration and open registration MEDIUM (was HIGH), RSS display names LOW, missing HSTS MEDIUM.
 - Silent `except Exception: pass` blocks log at DEBUG level.
-- Test suite: outbound network and background scan threads blocked by default; `tests/tenant_reset.py` for explicit tenant resets.
+- Test suite: outbound network and background scan threads blocked by default; `tests/tenant_reset.py` for explicit tenant resets; random tenant slugs in tests use 12 hex characters (4 collided across runs now that slug conflicts are no longer silently replaced).
 
 ## [5.1.0] — 2026-12-09
 

@@ -47,7 +47,7 @@ class TestPhase3PostgresCeleryHA(unittest.TestCase):
         self.tenant = Tenant(
             id=self.tenant_id,
             name="Phase 3 Workspace",
-            slug=f"p3-{uuid.uuid4().hex[:6]}",
+            slug=f"p3-{uuid.uuid4().hex[:12]}",
             status="active"
         )
         repository.create_tenant(self.tenant)

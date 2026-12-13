@@ -158,7 +158,7 @@
                         <span class="badge {% if s.grade.startswith('A') %}badge-info{% elif s.grade.startswith('B') %}badge-low{% elif s.grade.startswith('C') %}badge-medium{% else %}badge-critical{% endif %}">{{ s.grade }} ({{ s.score }})</span>
                         {% else %}-{% endif %}
                     </td>
-                    <td style="padding:10px 14px; color:var(--text-muted);">{{ s.started_at[:19].replace('T', ' ') if s.started_at else '-' }}</td>
+                    <td style="padding:10px 14px; color:var(--text-muted);">{{ s.started_at|fmt_dt(true) if s.started_at else '-' }}</td>
                     <td style="padding:10px 14px;">{{ s.status.value if s.status.value is defined else s.status }}</td>
                     <td style="padding:10px 14px; text-align:right;">
                         <a href="{{ url_for('scan_detail', scan_id=s.id) }}" class="btn btn-secondary btn-sm">Report</a>
@@ -190,7 +190,7 @@
         </div>
         <div>
             <span style="color:var(--text-muted); display:block; margin-bottom:4px;">Last Automated Check</span>
-            <span>{{ latest_scan.started_at[:16] if latest_scan and latest_scan.started_at else 'Pending first cycle' }}</span>
+            <span>{{ latest_scan.started_at|fmt_dt if latest_scan and latest_scan.started_at else 'Pending first cycle' }}</span>
         </div>
         <div>
             <span style="color:var(--text-muted); display:block; margin-bottom:4px;">Auto-Reassessment on Intel Updates</span>
@@ -339,7 +339,7 @@
         <div style="font-size:13px; margin-bottom:16px;">
             <div style="margin-bottom:8px;">
                 <span style="color:var(--text-muted); display:block;">Active Window:</span>
-                <strong>{{ active_auth.valid_from[:16] }} to {{ active_auth.valid_until[:16] }}</strong>
+                <strong>{{ active_auth.valid_from|fmt_dt }} to {{ active_auth.valid_until|fmt_dt }}</strong>
             </div>
             <div style="margin-bottom:8px;">
                 <span style="color:var(--text-muted); display:block;">Approved By:</span>
@@ -377,20 +377,20 @@
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:16px;">
             <div>
                 <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Valid Until <span style="color:var(--danger)">*</span></label>
-                <input type="datetime-local" name="valid_until" required style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                <input type="datetime-local" name="valid_until" required style="width:100%; padding:8px 12px; font-size:13px;">
             </div>
             <div>
                 <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Request Budget</label>
-                <input type="number" name="request_budget" value="1000" min="100" max="100000" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                <input type="number" name="request_budget" value="1000" min="100" max="100000" style="width:100%; padding:8px 12px; font-size:13px;">
             </div>
             <div>
                 <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Allowed Profiles</label>
-                <input type="text" name="allowed_profiles" value="safe_active,passive" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                <input type="text" name="allowed_profiles" value="safe_active,passive" style="width:100%; padding:8px 12px; font-size:13px;">
             </div>
         </div>
         <div style="margin-bottom:16px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Authorization Notes / Approval Reference</label>
-            <input type="text" name="notes" placeholder="e.g. Approved via SecOps Ticket #1042" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="notes" placeholder="e.g. Approved via SecOps Ticket #1042" style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="display:flex; gap:8px;">
             <button type="submit" class="btn btn-primary btn-sm">Confirm Authorization</button>

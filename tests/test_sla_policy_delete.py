@@ -19,7 +19,7 @@ class TestSLAPolicyDelete(unittest.TestCase):
     def setUp(self):
         self.tenant_id = f"sla-del-{uuid.uuid4().hex[:8]}"
         repository.create_tenant(
-            Tenant(id=self.tenant_id, name="SLA Delete Test", slug=f"sla-{uuid.uuid4().hex[:6]}")
+            Tenant(id=self.tenant_id, name="SLA Delete Test", slug=f"sla-{uuid.uuid4().hex[:12]}")
         )
 
     def test_delete_sla_policy_sqlite_repository(self):
@@ -38,7 +38,7 @@ class TestSLAPolicyDelete(unittest.TestCase):
     def test_delete_sla_policy_tenant_scoped(self):
         other_tenant = f"sla-other-{uuid.uuid4().hex[:8]}"
         repository.create_tenant(
-            Tenant(id=other_tenant, name="Other", slug=f"oth-{uuid.uuid4().hex[:6]}")
+            Tenant(id=other_tenant, name="Other", slug=f"oth-{uuid.uuid4().hex[:12]}")
         )
         policy = SLAPolicy(tenant_id=self.tenant_id, name="Scoped", severity="high")
         repository.create_sla_policy(policy)

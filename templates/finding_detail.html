@@ -2,55 +2,66 @@
 {% block title %}{{ finding.title }} - Finding 360 - SentinelWP{% endblock %}
 
 {% block content %}
-<div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;">
-    <div>
-        <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-            <a href="{{ url_for('findings_list') }}" style="font-size:12px; color:var(--text-muted);">&larr; Back to Findings</a>
-            <span style="color:var(--text-muted);">/</span>
-            <span style="font-family:monospace; font-size:12px; color:var(--text-muted);">{{ finding.fingerprint[:12] }}</span>
-        </div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text-primary); margin:0;">{{ finding.title }}</h1>
-        <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
-            <span style="display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:12px; padding:3px 8px; border-radius:4px; 
-                {% if finding.priority_band == 'P1' %}background:rgba(239,68,68,0.2); color:#ef4444; border:1px solid rgba(239,68,68,0.4);
-                {% elif finding.priority_band == 'P2' %}background:rgba(249,115,22,0.2); color:#f97316; border:1px solid rgba(249,115,22,0.4);
-                {% elif finding.priority_band == 'P3' %}background:rgba(234,179,8,0.2); color:#eab308; border:1px solid rgba(234,179,8,0.4);
-                {% else %}background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.4);{% endif %}">
-                {{ finding.priority_band }} &bull; Score {{ finding.priority_score }}/100
-            </span>
-            <span style="display:inline-block; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700; text-transform:uppercase;
-                {% if finding.status in ('OPEN', 'REOPENED') %}background:rgba(239,68,68,0.15); color:#ef4444;
-                {% elif finding.status == 'IN_PROGRESS' %}background:rgba(59,130,246,0.15); color:#3b82f6;
-                {% elif finding.status in ('REMEDIATED', 'VERIFIED') %}background:rgba(16,185,129,0.15); color:#10b981;
-                {% elif finding.status == 'RISK_ACCEPTED' %}background:rgba(168,85,247,0.15); color:#a855f7;
-                {% else %}background:rgba(148,163,184,0.15); color:#94a3b8;{% endif %}">
-                Status: {{ finding.status }}
-            </span>
-            {% if finding.kev %}
-            <span style="background:#dc2626; color:#fff; font-size:11px; font-weight:700; padding:2px 6px; border-radius:4px;">CISA KEV EXPLOITED</span>
-            {% endif %}
+<style>
+.fd-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+.fd-crumbs { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:12px; color:var(--text-muted); }
+.fd-crumbs a { color:var(--text-muted); }
+.fd-crumbs a:hover { color:var(--text-primary); }
+.fd-title { font-size:22px; font-weight:700; color:var(--text-primary); margin:0; letter-spacing:-0.02em; overflow-wrap:anywhere; }
+.fd-chips { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.fd-chip { font-size:11.5px; padding:3px 10px; }
+.fd-transition { padding:16px 18px; margin-bottom:20px; }
+.fd-transition-form { display:grid; grid-template-columns:minmax(180px, 240px) minmax(220px, 1fr) auto; gap:10px; align-items:start; margin-top:10px; }
+.fd-transition-form .form-hint { grid-column:2 / 3; margin-top:-2px; }
+.fd-transition-form .form-hint.is-required { color:var(--warning); }
+.fd-fp-note { padding:14px 18px; margin-bottom:20px; border-left:3px solid var(--text-muted); }
+.fd-fp-note .section-label { margin-bottom:6px; display:flex; align-items:center; gap:6px; }
+.fd-fp-note blockquote { font-size:13.5px; color:var(--text-primary); line-height:1.55; white-space:pre-line; }
+.fd-fp-note .meta { font-size:11.5px; color:var(--text-muted); margin-top:8px; }
+.fd-grid { display:grid; grid-template-columns:minmax(0, 2fr) minmax(280px, 1fr); gap:20px; margin-bottom:24px; }
+.fd-grid > * { min-width:0; }
+.fd-grid form[style*="display:flex"], .fd-grid div[style*="display:flex"] { flex-wrap:wrap; }
+.fd-grid form[style*="display:flex"] input[type="text"] { min-width:160px; }
+@media (max-width: 1100px) { .fd-grid { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 760px) {
+    .fd-transition-form { grid-template-columns:1fr; }
+    .fd-transition-form .form-hint { grid-column:auto; }
+}
+</style>
+{% set prio_badge = {'P1': 'badge-critical', 'P2': 'badge-high', 'P3': 'badge-medium'}.get(finding.priority_band, 'badge-info') %}
+{% set status_badge = {'OPEN': 'badge-danger', 'REOPENED': 'badge-danger', 'NEW': 'badge-danger', 'IN_PROGRESS': 'badge-primary', 'ACKNOWLEDGED': 'badge-primary', 'REMEDIATED': 'badge-success', 'VERIFIED': 'badge-success', 'VERIFICATION_PENDING': 'badge-warning', 'RISK_ACCEPTED': 'badge-warning'}.get(finding.status, 'badge-info') %}
+<div class="fd-header">
+    <div style="min-width:0;">
+        <nav class="fd-crumbs" aria-label="Breadcrumb">
+            <a href="{{ url_for('findings_list') }}">&larr; Findings</a>
+            <span aria-hidden="true">/</span>
+            <span class="mono" title="Fingerprint">{{ finding.fingerprint[:12] }}</span>
+        </nav>
+        <h1 class="fd-title">{{ finding.title }}</h1>
+        <div class="fd-chips">
+            <span class="badge {{ prio_badge }} fd-chip">{{ finding.priority_band }} &middot; Score {{ finding.priority_score }}/100</span>
+            <span class="badge {{ status_badge }} fd-chip">{{ finding.status | replace('_', ' ') }}</span>
+            {% if finding.severity %}<span class="badge badge-{{ finding.severity.value if finding.severity.value is defined else finding.severity }} fd-chip">{{ finding.severity.value if finding.severity.value is defined else finding.severity }}</span>{% endif %}
+            {% if finding.kev %}<span class="badge badge-critical fd-chip">CISA KEV exploited</span>{% endif %}
         </div>
     </div>
-    <div style="display:flex; gap:8px;">
-        <form method="POST" action="{{ url_for('verify_finding', finding_id=finding.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('Dispatch verification scan job now?');">
-                &#x21bb; Trigger Verification Scan
-            </button>
-        </form>
-    </div>
+    <form method="POST" action="{{ url_for('verify_finding', finding_id=finding.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('Dispatch verification scan job now?');">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Trigger Verification Scan
+        </button>
+    </form>
 </div>
 
 <!-- Lifecycle Quick Actions Bar -->
-<div class="card" style="background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius); padding:14px 18px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-    <div style="font-size:13px; font-weight:600; color:var(--text-secondary);">
-        Lifecycle State Transition:
-    </div>
-    <form method="POST" action="{{ url_for('transition_finding', finding_id=finding.id) }}" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+<section class="card fd-transition" aria-labelledby="fd-transition-title">
+    <div class="section-label" id="fd-transition-title">Lifecycle state transition</div>
+    <form method="POST" action="{{ url_for('transition_finding', finding_id=finding.id) }}" class="fd-transition-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="expected_version" value="{{ finding.version }}">
-        <select name="new_status" style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px;">
-            <option value="">Select Target Status...</option>
+        <select name="new_status" id="fd-new-status" aria-label="Target status" required>
+            <option value="">Select target status&hellip;</option>
             <option value="ACKNOWLEDGED">Acknowledge</option>
             <option value="IN_PROGRESS">In Progress</option>
             <option value="REMEDIATED">Remediated</option>
@@ -59,13 +70,51 @@
             <option value="FALSE_POSITIVE">False Positive</option>
             <option value="CLOSED">Close</option>
         </select>
-        <input type="text" name="comment" placeholder="Transition rationale / notes..." style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px; width:220px;">
-        <button type="submit" class="btn btn-primary btn-sm">Update Status</button>
+        <input type="text" name="comment" id="fd-transition-comment" maxlength="2000" aria-describedby="fd-comment-hint" placeholder="Transition rationale / notes&hellip;">
+        <button type="submit" class="btn btn-primary">Update Status</button>
+        <div class="form-hint" id="fd-comment-hint">Optional note, saved in the finding history.</div>
     </form>
-</div>
+    <script>
+    (function () {
+        var sel = document.getElementById("fd-new-status");
+        var txt = document.getElementById("fd-transition-comment");
+        var hint = document.getElementById("fd-comment-hint");
+        if (!sel || !txt) return;
+        var minLen = {{ fp_min_justification }};
+        function sync() {
+            var fp = sel.value === "FALSE_POSITIVE";
+            txt.required = fp;
+            hint.classList.toggle("is-required", fp);
+            if (fp) {
+                txt.minLength = minLen;
+                txt.placeholder = "Why is this a false positive?";
+                hint.textContent = "Justification required (at least " + minLen + " characters): it is stored on the finding and in the audit trail.";
+            } else {
+                txt.removeAttribute("minlength");
+                txt.placeholder = "Transition rationale / notes\u2026";
+                hint.textContent = "Optional note, saved in the finding history.";
+            }
+        }
+        sel.addEventListener("change", sync);
+        sync();
+    })();
+    </script>
+</section>
+{% if finding.status == 'FALSE_POSITIVE' and finding.false_positive_reason %}
+<section class="card fd-fp-note" aria-label="False positive justification">
+    <div class="section-label">
+        <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+        False positive justification
+    </div>
+    <blockquote>{{ finding.false_positive_reason }}</blockquote>
+    <div class="meta">
+        Marked by <strong>{{ false_positive_actor or 'unknown' }}</strong>{% if finding.false_positive_at %} &middot; {{ finding.false_positive_at|fmt_dt }} UTC{% endif %}
+    </div>
+</section>
+{% endif %}
 
 <!-- Main 360 Grid -->
-<div style="display:grid; grid-template-columns:2fr 1fr; gap:20px; margin-bottom:24px;">
+<div class="fd-grid">
     <!-- Left Column: Vulnerability & Governance -->
     <div style="display:flex; flex-direction:column; gap:20px;">
         <!-- Card 1: Details & Remediation Guidance -->
@@ -121,8 +170,8 @@
             <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">No formal remediation plan recorded for this finding.</p>
             <form method="POST" action="{{ url_for('create_remediation_plan', finding_id=finding.id) }}" style="display:flex; gap:8px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="owner" placeholder="Remediation owner (e.g. dev-team)" style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px; flex:1;">
-                <input type="date" name="due_date" style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px;">
+                <input type="text" name="owner" placeholder="Remediation owner (e.g. dev-team)" style="padding:6px 10px; font-size:12px; flex:1;">
+                <input type="date" name="due_date" aria-label="Due date" style="padding:6px 10px; font-size:12px; width:auto; flex:0 0 auto;">
                 <button type="submit" class="btn btn-secondary btn-sm">Create Plan</button>
             </form>
             {% endif %}
@@ -168,11 +217,11 @@
             <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">No active risk exception on this vulnerability.</p>
             <form method="POST" action="{{ url_for('request_risk_acceptance', finding_id=finding.id) }}" style="display:flex; flex-direction:column; gap:8px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="reason" placeholder="Business rationale / justification" required style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px;">
-                <input type="text" name="compensating_controls" placeholder="Compensating security controls (e.g. WAF virtual patch)" style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px;">
+                <input type="text" name="reason" placeholder="Business rationale / justification" required style="padding:6px 10px; font-size:12px;">
+                <input type="text" name="compensating_controls" placeholder="Compensating security controls (e.g. WAF virtual patch)" style="padding:6px 10px; font-size:12px;">
                 <div style="display:flex; gap:10px; align-items:center;">
-                    <label style="font-size:12px; color:var(--text-muted);">Exception Expiry Date:</label>
-                    <input type="date" name="valid_until" required style="padding:6px 10px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px;">
+                    <label for="ra-valid-until" style="font-size:12px; color:var(--text-muted); white-space:nowrap;">Exception expiry date</label>
+                    <input type="date" name="valid_until" required id="ra-valid-until" style="padding:6px 10px; font-size:12px; width:auto;">
                     <button type="submit" class="btn btn-secondary btn-sm" style="margin-left:auto;">Submit Exception Request</button>
                 </div>
             </form>
@@ -189,8 +238,8 @@
                 {% for c in comments %}
                 <div style="padding:10px 14px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);">
                     <div style="display:flex; justify-content:space-between; margin-bottom:4px; font-size:11px;">
-                        <span style="font-weight:600; color:var(--accent);">{{ c.author_username or c.author_user_id }}</span>
-                        <span style="color:var(--text-muted);">{{ c.created_at[:16] }}</span>
+                        <span style="font-weight:600; color:var(--accent);">{{ c.author_username or user_names.get(c.author_user_id, c.author_user_id) }}</span>
+                        <span style="color:var(--text-muted);">{{ c.created_at|fmt_dt }}</span>
                     </div>
                     <div style="font-size:13px; color:var(--text-primary); line-height:1.4;">{{ c.body }}</div>
                 </div>
@@ -198,7 +247,7 @@
             </div>
             <form method="POST" action="{{ url_for('add_finding_comment_route', finding_id=finding.id) }}" style="display:flex; gap:8px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="comment" placeholder="Add an engineering note or comment..." required style="flex:1; padding:8px 12px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:13px;">
+                <input type="text" name="comment" placeholder="Add an engineering note or comment..." required style="flex:1; padding:8px 12px; font-size:13px;">
                 <button type="submit" class="btn btn-primary btn-sm">Post</button>
             </form>
         </div>
@@ -254,7 +303,7 @@
                 </div>
                 <div style="display:flex; justify-content:space-between;">
                     <span style="color:var(--text-muted);">Due Deadline</span>
-                    <span style="font-weight:600;">{{ finding.sla_due_at[:16] if finding.sla_due_at else 'N/A' }}</span>
+                    <span style="font-weight:600;">{{ finding.sla_due_at|fmt_dt if finding.sla_due_at else 'N/A' }}</span>
                 </div>
                 {% if finding.sla_paused_at %}
                 <div style="font-size:11px; color:#a855f7; margin-top:4px;">
@@ -272,7 +321,7 @@
             <div style="padding:8px 12px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:6px; font-size:12px; display:flex; justify-content:space-between; align-items:center;">
                 <div>
                     <a href="{{ t.external_url }}" target="_blank" rel="noopener noreferrer" style="font-weight:600; color:var(--accent);">{{ t.external_ticket_id }}</a>
-                    <div style="font-size:10px; color:var(--text-muted);">Synced: {{ t.last_sync_at[:16] if t.last_sync_at else 'Never' }}</div>
+                    <div style="font-size:10px; color:var(--text-muted);">Synced: {{ t.last_sync_at|fmt_dt if t.last_sync_at else 'Never' }}</div>
                 </div>
                 <span style="font-weight:600; font-size:11px;">{{ t.status }}</span>
             </div>
@@ -281,7 +330,7 @@
             <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">No external tickets linked.</p>
             <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" style="display:flex; gap:6px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <select name="integration_type" style="padding:4px 8px; border-radius:var(--radius); background:var(--bg-card); border:1px solid var(--border); color:var(--text-primary); font-size:12px; flex:1;">
+                <select name="integration_type" style="padding:4px 8px; font-size:12px; flex:1;">
                     <option value="jira">Jira Cloud / Server</option>
                     <option value="servicenow">ServiceNow Incident</option>
                 </select>
@@ -296,7 +345,7 @@
             <div style="max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
                 {% for o in observations %}
                 <div style="font-size:11px; padding:6px 10px; background:var(--bg-card); border:1px solid var(--border); border-radius:4px; display:flex; justify-content:space-between;">
-                    <span>{{ o.observed_at[:16] }}</span>
+                    <span>{{ o.observed_at|fmt_dt }}</span>
                     <a href="{{ url_for('scan_detail', scan_id=o.scan_id) }}" style="color:var(--accent); font-family:monospace;">Scan #{{ o.scan_id[:8] }}</a>
                 </div>
                 {% endfor %}
@@ -311,7 +360,7 @@
                 <div style="font-size:11px; padding:8px 10px; background:var(--bg-card); border-left:2px solid var(--accent); border-radius:2px;">
                     <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
                         <strong style="color:var(--text-primary);">{{ h.action }}</strong>
-                        <span style="color:var(--text-muted);">{{ h.created_at[:16] }}</span>
+                        <span style="color:var(--text-muted);">{{ h.created_at|fmt_dt }}</span>
                     </div>
                     {% if h.old_status and h.new_status %}
                     <div style="color:var(--text-secondary); margin-bottom:2px;">{{ h.old_status }} &rarr; {{ h.new_status }}</div>
@@ -319,7 +368,7 @@
                     {% if h.comment %}
                     <div style="color:var(--text-muted); font-style:italic;">"{{ h.comment }}"</div>
                     {% endif %}
-                    <div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Actor: {{ h.actor_user_id }}</div>
+                    <div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Actor: {{ user_names.get(h.actor_user_id, h.actor_user_id) }}</div>
                 </div>
                 {% endfor %}
             </div>

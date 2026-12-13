@@ -62,8 +62,8 @@ class TestPhase4ComprehensiveGovernance(unittest.TestCase):
         # Two distinct tenants for isolation & IDOR tests
         self.tenant_a = f"tenant-alpha-{uuid.uuid4().hex[:6]}"
         self.tenant_b = f"tenant-beta-{uuid.uuid4().hex[:6]}"
-        repository.create_tenant(Tenant(id=self.tenant_a, name="Alpha Governance Corp", slug=f"alpha-gov-{uuid.uuid4().hex[:4]}"))
-        repository.create_tenant(Tenant(id=self.tenant_b, name="Beta Governance Corp", slug=f"beta-gov-{uuid.uuid4().hex[:4]}"))
+        repository.create_tenant(Tenant(id=self.tenant_a, name="Alpha Governance Corp", slug=f"alpha-gov-{uuid.uuid4().hex[:12]}"))
+        repository.create_tenant(Tenant(id=self.tenant_b, name="Beta Governance Corp", slug=f"beta-gov-{uuid.uuid4().hex[:12]}"))
 
         self.asset_a = repository.ensure_asset("https://gov-alpha.example.com", self.tenant_a)
         self.asset_b = repository.ensure_asset("https://gov-beta.example.com", self.tenant_b)

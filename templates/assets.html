@@ -88,11 +88,11 @@
         <input type="hidden" name="tab" value="technologies"/>
         <div style="flex:2; min-width:220px;">
             <label style="font-size:12px; color:var(--text-muted);">Search name / version</label>
-            <input type="text" name="tech_q" value="{{ tech_q or '' }}" placeholder="woocommerce, 6.8.2, elementor…" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="tech_q" value="{{ tech_q or '' }}" placeholder="woocommerce, 6.8.2, elementor…" style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="flex:1; min-width:160px;">
             <label style="font-size:12px; color:var(--text-muted);">Type</label>
-            <select name="type_filter" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="type_filter" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All types</option>
                 <option value="CMS" {% if tech_type_filter == 'CMS' %}selected{% endif %}>WordPress Core</option>
                 <option value="WORDPRESS_PLUGIN" {% if tech_type_filter == 'WORDPRESS_PLUGIN' %}selected{% endif %}>Plugins</option>
@@ -270,7 +270,7 @@
                     <td><code>{{ issue.field_name }}</code></td>
                     <td><span class="badge badge-warning">{{ issue.severity }}</span></td>
                     <td>{{ issue.description }}</td>
-                    <td style="color:var(--text-muted); font-size:12px;">{{ issue.created_at[:16] if issue.created_at else '-' }}</td>
+                    <td style="color:var(--text-muted); font-size:12px;">{{ issue.created_at|fmt_dt if issue.created_at else '-' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -291,11 +291,11 @@
         <input type="hidden" name="tab" value="inventory"/>
         <div style="flex:2; min-width:200px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Search Host / URL / Tag</label>
-            <input type="text" name="q" value="{{ filters.query or '' }}" placeholder="Filter by host, canonical URL, tag..." style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <input type="text" name="q" value="{{ filters.query or '' }}" placeholder="Filter by host, canonical URL, tag..." style="width:100%; padding:8px 12px; font-size:13px;">
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Environment</label>
-            <select name="environment" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="environment" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Environments</option>
                 <option value="production" {% if filters.environment == 'production' %}selected{% endif %}>Production</option>
                 <option value="staging" {% if filters.environment == 'staging' %}selected{% endif %}>Staging</option>
@@ -305,7 +305,7 @@
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Criticality</label>
-            <select name="criticality" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="criticality" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Criticalities</option>
                 <option value="critical" {% if filters.criticality == 'critical' %}selected{% endif %}>Critical</option>
                 <option value="high" {% if filters.criticality == 'high' %}selected{% endif %}>High</option>
@@ -315,7 +315,7 @@
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Authorization</label>
-            <select name="authorization_status" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="authorization_status" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Statuses</option>
                 <option value="authorized" {% if filters.authorization_status == 'authorized' %}selected{% endif %}>Authorized</option>
                 <option value="unauthorized" {% if filters.authorization_status == 'unauthorized' %}selected{% endif %}>Unauthorized</option>
@@ -325,7 +325,7 @@
         </div>
         <div style="flex:1; min-width:140px;">
             <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Monitoring</label>
-            <select name="monitoring" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+            <select name="monitoring" style="width:100%; padding:8px 12px; font-size:13px;">
                 <option value="">All Monitoring</option>
                 <option value="enabled" {% if filters.monitoring == 'enabled' %}selected{% endif %}>Actively Monitored</option>
                 <option value="paused" {% if filters.monitoring == 'paused' %}selected{% endif %}>Paused</option>
@@ -442,12 +442,12 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <div class="form-group">
                 <label>Target URL <span style="color:var(--danger)">*</span></label>
-                <input type="url" name="target_url" required placeholder="https://example.com" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:14px;"/>
+                <input type="url" name="target_url" required placeholder="https://example.com" style="width:100%; padding:10px 14px; font-size:14px;"/>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                 <div class="form-group">
                     <label>Environment</label>
-                    <select name="environment" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                    <select name="environment" style="width:100%; padding:10px 14px; font-size:13px;">
                         <option value="production">Production</option>
                         <option value="staging">Staging</option>
                         <option value="development">Development</option>
@@ -456,7 +456,7 @@
                 </div>
                 <div class="form-group">
                     <label>Criticality</label>
-                    <select name="criticality" style="width:100%; padding:10px 14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;">
+                    <select name="criticality" style="width:100%; padding:10px 14px; font-size:13px;">
                         <option value="critical">Critical</option>
                         <option value="high">High</option>
                         <option value="medium" selected>Medium</option>
@@ -467,16 +467,16 @@
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                 <div class="form-group">
                     <label>Business Owner</label>
-                    <input type="text" name="business_owner" placeholder="e.g. Marketing Lead" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;"/>
+                    <input type="text" name="business_owner" placeholder="e.g. Marketing Lead" style="width:100%; padding:8px 12px; font-size:13px;"/>
                 </div>
                 <div class="form-group">
                     <label>Technical Owner</label>
-                    <input type="text" name="technical_owner" placeholder="e.g. DevOps Engineer" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;"/>
+                    <input type="text" name="technical_owner" placeholder="e.g. DevOps Engineer" style="width:100%; padding:8px 12px; font-size:13px;"/>
                 </div>
             </div>
             <div class="form-group" style="margin-bottom:20px;">
                 <label>Tags (comma-separated)</label>
-                <input type="text" name="tags" placeholder="ecommerce, corporate-blog, customer-facing" style="width:100%; padding:8px 12px; background:var(--bg-primary); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-size:13px;"/>
+                <input type="text" name="tags" placeholder="ecommerce, corporate-blog, customer-facing" style="width:100%; padding:8px 12px; font-size:13px;"/>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-asset-modal').classList.remove('show')">Cancel</button>
