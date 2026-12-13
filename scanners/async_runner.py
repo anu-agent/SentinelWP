@@ -9,7 +9,7 @@ from typing import Dict, Any, Optional
 from core.models import ScanResult, ScanStatus
 from core import repository
 from scanners.base import BaseScanner
-from scanners.orchestrator import SCAN_PROFILES, prepare_scanner
+from scanners.orchestrator import SCAN_PROFILES
 
 logger = logging.getLogger("sentinelwp.async_runner")
 
@@ -64,85 +64,65 @@ def _update_progress(scan_id: str, current_step: str, step_num: int, total_steps
             elif status == "failed":
                 repository.mark_scan_job_status(job.id, "failed")
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
+
+
+def _clear_progress(scan_id: str) -> None:
+    """Drop the in-memory entry once a scan is terminal (the DB has the state)."""
+    with _lock:
+        _scan_progress.pop(scan_id, None)
 
 
 def _execute_async_scan(scan_id: str, target_url: str, initiated_by: str, scan_mode: str):
-    """Background task function executed by ThreadPoolExecutor."""
+    """Background task executed by the ThreadPoolExecutor.
+
+    Every exit path leaves the scan terminal: COMPLETED, FAILED, or the
+    state a user cancellation already wrote. Nothing can stay RUNNING.
+    """
+    from core.scan_engine import (
+        ScanCancelled,
+        complete_scan,
+        persist_completed_scan,
+        record_scan_failure,
+        run_scanners,
+        scan_job_cancelled,
+    )
+
     scanners = SCAN_PROFILES.get(scan_mode, SCAN_PROFILES["passive"])
     total_steps = len(scanners)
-    all_findings = []
 
-    _update_progress(scan_id, "Initializing scan", 0, total_steps, status="running")
+    def on_step(idx: int, total: int, name: str) -> None:
+        if scan_job_cancelled(scan_id):
+            raise ScanCancelled(f"Scan {scan_id} cancelled")
+        _update_progress(scan_id, f"Running {name}", idx, total, status="running")
 
-    for idx, scanner_cls in enumerate(scanners, 1):
-        step_name = scanner_cls.__name__
-        _update_progress(scan_id, f"Running {step_name}", idx, total_steps, status="running")
-        scanner = None
-        try:
-            scanner = prepare_scanner(scanner_cls, target_url, scan_mode, all_findings)
-            findings = scanner.scan()
-            for f in findings:
-                f.scan_id = scan_id
-            all_findings.extend(findings)
-        except Exception as e:
-            from core.models import Finding, Severity
-            err_finding = Finding(
-                scan_id=scan_id,
-                category="error",
-                title=f"Scanner Error: {step_name}",
-                description=str(e)[:500],
-                severity=Severity.INFO,
-                confidence=0.5,
-            )
-            all_findings.append(err_finding)
-        finally:
-            if scanner is not None:
-                scanner.close()
+    try:
+        job = repository.get_scan_job_by_scan_id(scan_id)
+        if job:
+            repository.mark_scan_job_status(job.id, "running")
+        _update_progress(scan_id, "Initializing scan", 0, total_steps, status="running")
 
-    # Single authoritative post-process path (OSV gate + local intel + scoring).
-    scan = repository.get_scan(scan_id)
-    if scan:
-        from core.scan_pipeline import finalize_and_score_scan, mark_scan_completed
+        all_findings = run_scanners(
+            scan_id, target_url, scan_mode, scanner_classes=scanners, on_step=on_step,
+        )
 
-        finalize_and_score_scan(all_findings, scan)
-        for f in scan.findings:
-            f.tenant_id = scan.tenant_id
-            f.asset_id = scan.asset_id
+        scan = repository.get_scan(scan_id)
+        if scan is None:
+            raise RuntimeError("scan record not found after scanning")
+        # A cancellation during the last scanner must not be overwritten.
+        if scan_job_cancelled(scan_id):
+            raise ScanCancelled(f"Scan {scan_id} cancelled")
 
-        # Preserve dual wordpress_* / wp_* fields for UI/API compatibility.
-        scan.wordpress_detected = bool(scan.is_wordpress)
-        scan.wordpress_version = scan.wp_version
-        scan.wordpress_version_source = getattr(scan, "wp_version_source", None)
-        scan.wordpress_version_confidence = getattr(scan, "wp_version_confidence", None)
-
-        mark_scan_completed(scan)
-        repository.save_scan(scan)
-        repository.save_findings_bulk(scan.findings)
-
-        if scan.asset_id:
-            try:
-                from core.technology_inventory import sync_asset_technology_inventory
-
-                sync_asset_technology_inventory(
-                    scan.tenant_id,
-                    scan.asset_id,
-                    scan.findings or [],
-                    is_wordpress=bool(scan.wordpress_detected or scan.is_wordpress),
-                    wp_version=scan.wordpress_version or scan.wp_version,
-                    wp_version_source=getattr(scan, "wordpress_version_source", None) or getattr(scan, "wp_version_source", None),
-                    wp_version_confidence=getattr(scan, "wordpress_version_confidence", None) or getattr(scan, "wp_version_confidence", None),
-                )
-            except Exception:
-                logger.exception("[%s] Technology inventory sync failed for asset %s", scan_id, scan.asset_id)
-
-        try:
-            from core.notifications import dispatch_scan_notifications
-            dispatch_scan_notifications(scan)
-        except Exception:
-            pass
-
-    _update_progress(scan_id, "Completed", total_steps, total_steps, status="completed")
+        complete_scan(scan, all_findings)
+        persist_completed_scan(scan)
+        _update_progress(scan_id, "Completed", total_steps, total_steps, status="completed")
+    except ScanCancelled:
+        logger.info("[%s] Scan cancelled; stopping.", scan_id)
+    except Exception as exc:
+        logger.exception("[%s] Async scan failed", scan_id)
+        record_scan_failure(scan_id, f"Execution error: {str(exc)[:200]}", error_code="SCAN_EXECUTION_ERROR")
+    finally:
+        _clear_progress(scan_id)
 
 
 def start_async_scan(

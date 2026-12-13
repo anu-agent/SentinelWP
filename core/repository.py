@@ -46,7 +46,7 @@ def reset_conn() -> None:
         try:
             conn.close()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         _local.conn = None
 
 
@@ -686,7 +686,7 @@ def init_db(force: bool = False):
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
                 conn.commit()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     safe_add_column("scans", "whois_info", "TEXT")
     safe_add_column("scans", "tenant_id", "TEXT DEFAULT 'default-tenant'")
@@ -944,24 +944,29 @@ def init_db(force: bool = False):
             )
         conn.commit()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     # Initialize vulnerability intelligence tables
     try:
         from core.vulnerability_intelligence.repository import init_vuln_intel_db
         init_vuln_intel_db()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     _db_initialized = True
 
 
 # --- Tenants ---
+# Parent tables (tenants, assets, scheduled_scans, discovery_scopes,
+# business_units, business_services) are saved with an UPSERT, never
+# INSERT OR REPLACE: REPLACE deletes the existing row first, and with
+# foreign_keys=ON that cascades to every child row (re-saving a tenant
+# erased its assets, audit log, API keys, ...).
 @adapter_dispatch("save_tenant")
 def save_tenant(tenant: Tenant):
     conn = _get_conn()
     conn.execute(
-        "INSERT OR REPLACE INTO tenants (id, name, slug, status, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO tenants (id, name, slug, status, created_at, updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, slug = excluded.slug, status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at",
         (tenant.id, tenant.name, tenant.slug, tenant.status, tenant.created_at, tenant.updated_at)
     )
     conn.commit()
@@ -1091,7 +1096,7 @@ def _row_to_asset(row) -> Asset:
 def save_asset(asset: Asset):
     conn = _get_conn()
     conn.execute(
-        """INSERT OR REPLACE INTO assets (
+        """INSERT INTO assets (
             id, tenant_id, canonical_url, hostname, wp_install_path, display_name,
             business_owner, technical_owner, environment, internet_exposure,
             criticality, data_classification, authorization_status,
@@ -1100,7 +1105,7 @@ def save_asset(asset: Asset):
             last_scan_id, last_scan_at, last_scan_status, last_successful_scan_at,
             consecutive_scan_failures, wp_version, detected_themes, detected_plugins,
             risk_score, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, canonical_url = excluded.canonical_url, hostname = excluded.hostname, wp_install_path = excluded.wp_install_path, display_name = excluded.display_name, business_owner = excluded.business_owner, technical_owner = excluded.technical_owner, environment = excluded.environment, internet_exposure = excluded.internet_exposure, criticality = excluded.criticality, data_classification = excluded.data_classification, authorization_status = excluded.authorization_status, authorization_review_date = excluded.authorization_review_date, tags = excluded.tags, status = excluded.status, business_unit_id = excluded.business_unit_id, monitoring_enabled = excluded.monitoring_enabled, monitoring_paused_at = excluded.monitoring_paused_at, last_scan_id = excluded.last_scan_id, last_scan_at = excluded.last_scan_at, last_scan_status = excluded.last_scan_status, last_successful_scan_at = excluded.last_successful_scan_at, consecutive_scan_failures = excluded.consecutive_scan_failures, wp_version = excluded.wp_version, detected_themes = excluded.detected_themes, detected_plugins = excluded.detected_plugins, risk_score = excluded.risk_score, created_at = excluded.created_at, updated_at = excluded.updated_at""",
         (asset.id, asset.tenant_id, asset.canonical_url, asset.hostname,
          getattr(asset, "wp_install_path", "/"),
          asset.display_name, asset.business_owner, asset.technical_owner,
@@ -2205,6 +2210,46 @@ def transition_finding_status(
     return finding
 
 
+_transition_finding_status_impl = transition_finding_status
+
+
+def rescore_scan(scan_id: str, tenant_id: Optional[str] = None) -> Optional[ScanResult]:
+    """Recompute a completed scan's score and grade from its current findings.
+
+    Triage can take findings out of the score (false positives); without
+    this the stored score would keep counting them.
+    """
+    from core.risk_engine import compute_risk_score
+
+    scan = get_scan(scan_id, tenant_id=tenant_id) if scan_id else None
+    if scan is None or scan.status not in (ScanStatus.COMPLETED, ScanStatus.COMPLETED.value):
+        return None
+    scan.score, scan.grade = compute_risk_score(scan.findings or [])
+    save_scan(scan)
+    return scan
+
+
+def transition_finding_status(*args, **kwargs) -> Finding:
+    """Status transition (backend dispatched), then rescore if the score changes.
+
+    Entering or leaving FALSE_POSITIVE changes whether the finding counts
+    toward its scan's score.
+    """
+    finding_id = kwargs.get("finding_id", args[0] if args else None)
+    tenant_id = kwargs.get("tenant_id", args[3] if len(args) > 3 else None)
+    before = get_finding(finding_id, tenant_id=tenant_id) if finding_id else None
+    finding = _transition_finding_status_impl(*args, **kwargs)
+    old_status = str(getattr(before, "status", "") or "").upper()
+    new_status = str(getattr(finding, "status", "") or "").upper()
+    fp = FindingStatus.FALSE_POSITIVE.value
+    if old_status != new_status and fp in (old_status, new_status):
+        try:
+            rescore_scan(getattr(finding, "scan_id", None), tenant_id=getattr(finding, "tenant_id", None))
+        except Exception:
+            logger.exception("Rescoring scan %s after triage failed", getattr(finding, "scan_id", None))
+    return finding
+
+
 @adapter_dispatch("process_scan_findings")
 def process_scan_findings(scan_id: str, tenant_id: str, asset_id: Optional[str], raw_findings: list[Finding]) -> list[Finding]:
     """
@@ -2459,11 +2504,11 @@ def _row_to_scheduled_scan(row) -> ScheduledScan:
 def save_scheduled_scan(sched: ScheduledScan):
     conn = _get_conn()
     conn.execute(
-        """INSERT OR REPLACE INTO scheduled_scans (
+        """INSERT INTO scheduled_scans (
             id, target_url, scan_mode, interval_hours, last_run_at,
             next_run_at, enabled, created_by, created_at, tenant_id, asset_id,
             max_retries, consecutive_failures, last_failure_at, last_success_at, paused_until
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET target_url = excluded.target_url, scan_mode = excluded.scan_mode, interval_hours = excluded.interval_hours, last_run_at = excluded.last_run_at, next_run_at = excluded.next_run_at, enabled = excluded.enabled, created_by = excluded.created_by, created_at = excluded.created_at, tenant_id = excluded.tenant_id, asset_id = excluded.asset_id, max_retries = excluded.max_retries, consecutive_failures = excluded.consecutive_failures, last_failure_at = excluded.last_failure_at, last_success_at = excluded.last_success_at, paused_until = excluded.paused_until""",
         (sched.id, sched.target_url, sched.scan_mode, sched.interval_hours,
          sched.last_run_at, sched.next_run_at, 1 if sched.enabled else 0,
          sched.created_by, sched.created_at, sched.tenant_id or "default-tenant", sched.asset_id,
@@ -2609,13 +2654,16 @@ def reset_operational_tables(tenant_id: Optional[str] = None) -> dict:
     """
     Wipe operational/scan telemetry tables while preserving users, assets, API keys, settings.
     Tenant-scoped when tenant_id is provided.
+
+    The audit log is never wiped here: it must record this very reset, and a
+    tenant admin must not be able to erase the trail of their own actions.
+    Audit retention is handled by the platform maintenance task.
     """
     conn = _get_conn()
     counts = {}
     tables = [
         "findings", "finding_history", "finding_observations", "finding_comments",
         "scans", "scan_jobs", "scheduled_runs", "technology_observations",
-        "audit_events",
     ]
     for table in tables:
         try:
@@ -3189,7 +3237,7 @@ def update_intel_sync_status(
                     last_dt = last_dt.replace(tzinfo=timezone.utc)
                 freshness_age = int((datetime.now(timezone.utc) - last_dt).total_seconds())
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         conn.execute("""
             UPDATE intelligence_sync_status SET
                 last_success = ?, last_attempt = ?, status = ?,
@@ -3389,7 +3437,7 @@ def get_finding_lifecycle(finding_id: str, tenant_id: Optional[str] = None) -> d
     try:
         remediation = get_remediation_by_finding(finding_id, tenant_id=tenant_id)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return {
         "finding": finding,
@@ -4124,7 +4172,7 @@ def seed_default_control_mappings():
                 VALUES (?, ?, ?, ?, ?)
             """, (mid, m[0], m[1], m[2], m[3]))
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     conn.commit()
 
 
@@ -4140,11 +4188,11 @@ def save_discovery_scope(scope: DiscoveryScope) -> DiscoveryScope:
     if not scope.updated_at:
         scope.updated_at = now_iso
     conn.execute("""
-        INSERT OR REPLACE INTO discovery_scopes (
+        INSERT INTO discovery_scopes (
             id, tenant_id, name, root_domain, allowed_suffixes, excluded_patterns,
             max_depth, enabled, created_by, approved_by, valid_from, valid_until,
             created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, name = excluded.name, root_domain = excluded.root_domain, allowed_suffixes = excluded.allowed_suffixes, excluded_patterns = excluded.excluded_patterns, max_depth = excluded.max_depth, enabled = excluded.enabled, created_by = excluded.created_by, approved_by = excluded.approved_by, valid_from = excluded.valid_from, valid_until = excluded.valid_until, created_at = excluded.created_at, updated_at = excluded.updated_at
     """, (
         scope.id, scope.tenant_id, scope.name, scope.root_domain,
         json.dumps(scope.allowed_suffixes), json.dumps(scope.excluded_patterns),
@@ -4494,9 +4542,9 @@ def save_business_unit(bu: BusinessUnit) -> BusinessUnit:
     if not bu.updated_at:
         bu.updated_at = now_iso
     conn.execute("""
-        INSERT OR REPLACE INTO business_units (
+        INSERT INTO business_units (
             id, tenant_id, name, code, parent_id, owner_user_id, criticality, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, name = excluded.name, code = excluded.code, parent_id = excluded.parent_id, owner_user_id = excluded.owner_user_id, criticality = excluded.criticality, created_at = excluded.created_at, updated_at = excluded.updated_at
     """, (
         bu.id, bu.tenant_id, bu.name, bu.code, bu.parent_id,
         bu.owner_user_id, bu.criticality, bu.created_at, bu.updated_at
@@ -4627,9 +4675,9 @@ def save_business_service(service: BusinessService) -> BusinessService:
     if not service.updated_at:
         service.updated_at = now_iso
     conn.execute("""
-        INSERT OR REPLACE INTO business_services (
+        INSERT INTO business_services (
             id, tenant_id, name, business_unit_id, criticality, owner_user_id, description, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET tenant_id = excluded.tenant_id, name = excluded.name, business_unit_id = excluded.business_unit_id, criticality = excluded.criticality, owner_user_id = excluded.owner_user_id, description = excluded.description, created_at = excluded.created_at, updated_at = excluded.updated_at
     """, (
         service.id, service.tenant_id, service.name, service.business_unit_id,
         service.criticality, service.owner_user_id, service.description,
@@ -5408,11 +5456,11 @@ def get_monitoring_dashboard(tenant_id: str) -> dict:
                     if freshest is None or ts > freshest:
                         freshest = ts
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         if freshest:
             intel_freshness_seconds = int((now - freshest).total_seconds())
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     # --- Historical risk trend (last 7 days) ---
     risk_trend = []
@@ -5423,7 +5471,7 @@ def get_monitoring_dashboard(tenant_id: str) -> dict:
             for s in snapshots
         ]
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return {
         "total_assets": int(asset_row["total_assets"] or 0) if asset_row else 0,

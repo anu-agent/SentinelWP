@@ -27,7 +27,7 @@ def reset_engine() -> None:
         try:
             _engine.dispose()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     _engine = None
     _session_factory = None
     _scoped_session = None
@@ -98,7 +98,7 @@ def verify_operational_persistence_guard(db_url: str | None = None, timeout_seco
             if raw_pass:
                 exc_str = exc_str.replace(raw_pass, "***")
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         err_msg = (
             f"PostgreSQL startup persistence guard failed: unable to connect to operational "

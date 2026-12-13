@@ -83,6 +83,14 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
         with session_scope() as session:
             return TenantRepository(session).update(tenant_id, **kwargs)
 
+    def ensure_default_tenant(self) -> Tenant:
+        tenant = self.get_tenant_by_id("default-tenant")
+        if tenant is None:
+            tenant = self.save_tenant(
+                Tenant(id="default-tenant", name="Default Workspace", slug="default", status="active")
+            )
+        return tenant
+
     def delete_tenant(self, tenant_id: str) -> bool:
         with session_scope() as session:
             return TenantRepository(session).delete(tenant_id)
@@ -100,15 +108,16 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
         status: str = "pending",
         tenant_id: str = "default-tenant",
     ) -> User:
+        user = User(
+            username=username,
+            password_hash=password_hash,
+            role=role,
+            email=email,
+            status=status,
+            tenant_id=tenant_id,
+        )
         with session_scope() as session:
-            return UserRepository(session).create_user(
-                username=username,
-                password_hash=password_hash,
-                role=role,
-                email=email,
-                status=status,
-                tenant_id=tenant_id,
-            )
+            return UserRepository(session).create(user)
 
     def save_user(self, user: User) -> User:
         with session_scope() as session:
@@ -134,21 +143,23 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
         with session_scope() as session:
             return UserRepository(session).count_users(tenant_id=tenant_id)
 
-    def update_user(self, user_id: str, **kwargs) -> bool:
+    # Signatures mirror core.repository (tenant_id scoping included); the
+    # previous versions called UserRepository methods that do not exist.
+    def update_user(self, user_id: str, tenant_id: Optional[str] = None, **kwargs) -> bool:
         with session_scope() as session:
-            return UserRepository(session).update_user(user_id, **kwargs)
+            return UserRepository(session).update_fields(user_id, tenant_id=tenant_id, **kwargs)
 
-    def update_user_status(self, user_id: str, status: str) -> bool:
+    def update_user_status(self, user_id: str, status: str, tenant_id: Optional[str] = None) -> bool:
         with session_scope() as session:
-            return UserRepository(session).update_status(user_id, status)
+            return UserRepository(session).update_fields(user_id, tenant_id=tenant_id, status=status)
 
-    def update_user_role(self, user_id: str, role: str) -> bool:
+    def update_user_role(self, user_id: str, role: str, tenant_id: Optional[str] = None) -> bool:
         with session_scope() as session:
-            return UserRepository(session).update_role(user_id, role)
+            return UserRepository(session).update_fields(user_id, tenant_id=tenant_id, role=role)
 
-    def delete_user(self, user_id: str) -> bool:
+    def delete_user(self, user_id: str, tenant_id: Optional[str] = None) -> bool:
         with session_scope() as session:
-            return UserRepository(session).delete_user(user_id)
+            return UserRepository(session).delete(user_id, tenant_id=tenant_id)
 
     # =========================================================================
     # Asset Operations
@@ -233,8 +244,15 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
             return ScanRepository(session).save_scan(scan)
 
     def get_scan(self, scan_id: str, tenant_id: Optional[str] = None) -> Optional[ScanResult]:
+        # Same contract as the SQLite get_scan: the scan comes with its findings
+        # (scan detail, rescoring and reports read scan.findings).
         with session_scope() as session:
-            return ScanRepository(session).get_by_id(scan_id, tenant_id=tenant_id)
+            scan = ScanRepository(session).get_by_id(scan_id, tenant_id=tenant_id)
+            if scan is not None:
+                scan.findings = FindingRepository(session).list_by_scan(
+                    scan_id, tenant_id=tenant_id or scan.tenant_id
+                )
+            return scan
 
     def list_scans(
         self, limit: int = 100, offset: int = 0, filters: Optional[dict] = None
@@ -1709,7 +1727,7 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
                             last_dt = last_dt.replace(tzinfo=timezone.utc)
                         freshness_age = int((datetime.now(timezone.utc) - last_dt).total_seconds())
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
                 model.last_success = last_succ
                 model.last_attempt = now_iso
                 model.status = status

@@ -12,6 +12,7 @@ import time
 import pytest
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timezone, timedelta
+from tenant_reset import recreate_tenant
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +29,7 @@ def _make_tenant():
     from core.models import Tenant
     from core.repository import save_tenant
     t = Tenant(id="test-tenant", name="Test", slug="test")
-    save_tenant(t)
+    recreate_tenant(t)
     return t
 
 
@@ -576,6 +577,7 @@ class TestPhase6PerThemeFindings:
 
         # Mock _get_theme_version to return a version string
         with patch.object(scanner, "_head", side_effect=_head_side_effect), \
+             patch.object(scanner, "_get", return_value=self._make_response(404)), \
              patch.object(scanner, "_get_theme_version", return_value="1.2.3"):
             scanner._probe_default_themes()
 
@@ -596,6 +598,7 @@ class TestPhase6PerThemeFindings:
             return self._make_response(200) if "twentytwentyfour" in url else self._make_response(404)
 
         with patch.object(scanner, "_head", side_effect=_head_side_effect), \
+             patch.object(scanner, "_get", return_value=self._make_response(404)), \
              patch.object(scanner, "_get_theme_version", return_value=""):
             scanner._probe_default_themes()
 
@@ -609,7 +612,8 @@ class TestPhase6PerThemeFindings:
         from scanners.theme_scanner import ThemeScanner
 
         scanner = ThemeScanner("https://example.com")
-        with patch.object(scanner, "_head", return_value=self._make_response(404)):
+        with patch.object(scanner, "_head", return_value=self._make_response(404)), \
+             patch.object(scanner, "_get", return_value=self._make_response(404)):
             scanner._probe_default_themes()
 
         assert len(scanner.findings) == 0

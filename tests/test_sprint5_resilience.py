@@ -59,7 +59,7 @@ def _setup_test_db(tenant_id="t-sprint5"):
     create_tenant(Tenant(
         id=tenant_id,
         name="Sprint 5 Tenant",
-        slug="sprint5",
+        slug=f"sprint5-{tenant_id}",
         status="active"
     ))
     return tenant_id

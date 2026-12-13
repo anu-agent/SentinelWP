@@ -3,6 +3,7 @@ Centralized CSRF Protection Module for SentinelWP.
 Provides global, enterprise-grade CSRF protection for HTML forms and browser-originated requests.
 Compatible with Flask-WTF / CSRFProtect patterns.
 """
+import logging
 import hmac
 import secrets
 from functools import wraps
@@ -88,7 +89,7 @@ class CSRFProtect:
                 if isinstance(json_data, dict) and "csrf_token" in json_data:
                     return json_data.get("csrf_token")
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         return None
 

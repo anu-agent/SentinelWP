@@ -139,7 +139,7 @@ class DistributedRateLimiter:
                 for k in self.redis_client.scan_iter("rl:*"):
                     self.redis_client.delete(k)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
 
 # Alias for backward compatibility

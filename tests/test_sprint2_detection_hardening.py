@@ -98,7 +98,8 @@ class TestThemeScannerPassiveGate:
                 return _make_response(200, "")
             return get_404
 
-        with patch.object(scanner, "_get", side_effect=_get_side) as mock_get:
+        with patch.object(scanner, "_get", side_effect=_get_side) as mock_get, \
+             patch.object(scanner, "_head", return_value=get_404):
             scanner.scan()
             style_calls = [c for c in mock_get.call_args_list if "style.css" in str(c)]
             assert len(style_calls) == len(DEFAULT_THEMES)
@@ -117,7 +118,8 @@ class TestThemeScannerPassiveGate:
                 return _make_response(200, "Theme Name: Twenty Twenty-Four\nVersion: 1.0\n")
             return _make_response(404)
 
-        with patch.object(scanner, "_get", side_effect=_get_side_effect):
+        with patch.object(scanner, "_get", side_effect=_get_side_effect), \
+             patch.object(scanner, "_head", return_value=_make_response(404)):
             findings = scanner.scan()
 
         default_theme_findings = [

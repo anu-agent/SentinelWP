@@ -88,7 +88,8 @@ class TestFPRemediationVectors(unittest.TestCase):
     def test_v3_theme_catchall_200_without_theme_name_skipped(self):
         scanner = ThemeScanner("https://example.com")
         scanner.ENABLE_ACTIVE_PROBE = True
-        with patch.object(scanner, "_get", return_value=_resp(200, "/* generic css */ body{color:red}")):
+        with patch.object(scanner, "_get", return_value=_resp(200, "/* generic css */ body{color:red}")), \
+             patch.object(scanner, "_head", return_value=_resp(404, "")):
             scanner._probe_default_themes()
         self.assertEqual(len([f for f in scanner.findings if "Default Theme" in f.title]), 0)
 

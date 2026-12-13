@@ -184,7 +184,7 @@ def is_safe_target_url(url: str, resolve_dns: bool = True) -> Tuple[bool, str]:
                            (isinstance(res_ip, ipaddress.IPv6Address) and res_ip.ipv4_mapped and res_ip.ipv4_mapped in metadata_v4):
                             return False, f"Cloud metadata IP address strictly blocked: {res_ip}"
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         if clean_host in ("metadata.google.internal", "instance-data"):
             return False, f"Cloud metadata hostname strictly blocked: {clean_host}"
         return True, ""
@@ -244,7 +244,7 @@ def _discard_body(resp) -> None:
     try:
         resp.close()
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
 
 def _load_body_capped(resp, limit: int, url: str) -> bool:
@@ -324,7 +324,7 @@ class BaseScanner(ABC):
         try:
             self.session.close()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     def __enter__(self):
         return self

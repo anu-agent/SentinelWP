@@ -181,7 +181,7 @@ def ensure_db_and_scheduler():
         try:
             start_scheduler()
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         if not _startup_sync_done:
             _startup_sync_done = True
@@ -193,7 +193,7 @@ def ensure_db_and_scheduler():
                         import threading
                         threading.Thread(target=sync_all, daemon=True).start()
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     # Redirect to initial setup wizard if no users exist in database
     if repository.count_users() == 0:
@@ -484,8 +484,14 @@ def request_access():
     return render_template("request_access.html")
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["GET", "POST"])
 def logout():
+    # Logging out is a state change: only a CSRF-protected POST does it. A GET
+    # (old bookmarks, cross-site <img src=/logout>) just lands on a page.
+    if request.method == "GET":
+        if session.get("user_id"):
+            return redirect(url_for("dashboard"))
+        return redirect(url_for("login"))
     tenant_id = session.get("tenant_id", "default-tenant")
     user_id = session.get("user_id", "")
     username = session.get("username", "")
@@ -697,7 +703,7 @@ def dashboard():
         business_units = repository.list_business_units(tenant_id)
         dq_issues = repository.list_data_quality_issues(tenant_id, unresolved_only=True)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     # Chart analytics for Posture Overview (fail-soft)
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
@@ -778,7 +784,7 @@ def dashboard():
             else:
                 auth_posture["unauthorized"] += 1
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     # Favicon map for recent scans (asset_id preferred, else hostname match)
     asset_by_host = {}
@@ -793,9 +799,9 @@ def dashboard():
                 if h:
                     asset_by_host[h] = a.id
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     scan_asset_ids = {}
     for s in scans:
         aid = getattr(s, "asset_id", None)
@@ -808,7 +814,7 @@ def dashboard():
             if h and h in asset_by_host:
                 scan_asset_ids[s.id] = asset_by_host[h]
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     from core.dashboard_widgets import widget_catalog_for_template, default_enabled_ids
 
@@ -1055,7 +1061,7 @@ def vuln_intel_dashboard():
         pending_events = repository.get_pending_outbox_events(limit=50)
         outbox_pending = len(pending_events)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     vulnerabilities = []
     total_vulns = 0
@@ -1068,7 +1074,7 @@ def vuln_intel_dashboard():
             }
             vulnerabilities, total_vulns = query_vulnerabilities(filters, page=1, per_page=50)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return render_template(
         "vuln_intel_dashboard.html",
@@ -1181,7 +1187,7 @@ def assets():
                 repository.update_asset(asset.id, tenant_id=tenant_id, authorization_status=live_status)
                 asset.authorization_status = live_status
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     active_tab = request.args.get("tab", "inventory")
     business_units = []
     open_dq_issues = []
@@ -1195,7 +1201,7 @@ def assets():
         open_dq_issues = [i for i in dq_issues if not i.resolved_at]
         resolved_dq_issues = [i for i in dq_issues if i.resolved_at]
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     tech_type_filter = request.args.get("type_filter", "").strip()
     tech_q = request.args.get("tech_q", "").strip().lower()
@@ -1252,6 +1258,12 @@ def assets():
     )
 
 
+def _business_unit_code_taken(tenant_id: str, code: str) -> bool:
+    """Codes are unique per tenant; saving a duplicate used to silently
+    replace (delete) the existing unit."""
+    return any((b.code or "").upper() == code for b in repository.list_business_units(tenant_id))
+
+
 @app.route("/business-units/create", methods=["POST"])
 @analyst_required
 def create_business_unit():
@@ -1264,6 +1276,9 @@ def create_business_unit():
         criticality = "medium"
     if not name or not code:
         flash("Business Unit name and code are required.", "error")
+        return redirect(url_for("assets", tab="units"))
+    if _business_unit_code_taken(tenant_id, code):
+        flash(f"A Business Unit with code '{code}' already exists.", "error")
         return redirect(url_for("assets", tab="units"))
     from core.models import BusinessUnit
     bu = BusinessUnit(
@@ -1438,7 +1453,7 @@ def asset_detail(asset_id):
             repository.update_asset(asset_id, tenant_id=tenant_id, authorization_status=live_status)
             asset.authorization_status = live_status
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     latest_scan = next((s for s in scans if (s.status.value if hasattr(s.status, "value") else str(s.status)) == "completed"), None)
     active_tab = request.args.get("tab", "overview")
     technologies = []
@@ -1447,7 +1462,7 @@ def asset_detail(asset_id):
         technologies = repository.list_technologies_for_asset(asset_id, tenant_id=tenant_id)
         monitoring_policy = repository.get_monitoring_policy(asset_id, tenant_id=tenant_id)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return render_template(
         "asset_detail.html",
@@ -1867,7 +1882,7 @@ def scan_history():
         schedules_list = repository.list_scheduled_scans(tenant_id=tenant_id)
         assets_list = repository.list_assets(tenant_id=tenant_id)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return render_template(
         "scan_history.html",
@@ -2335,7 +2350,7 @@ def settings():
         try:
             api_keys = repository.list_api_keys(tenant_id)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     audit_events = []
     pending_access_requests = []
@@ -2343,7 +2358,7 @@ def settings():
         try:
             audit_events = repository.list_audit_events(tenant_id=tenant_id, limit=50)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         try:
             # Requests are filed under the tenant they target (see _access_request_tenant).
             pending_access_requests = repository.list_pending_access_requests(tenant_id=tenant_id, limit=50)
@@ -2487,7 +2502,9 @@ def admin_import_db():
         flash("Invalid file format. Please upload an Excel (.xlsx) file.", "error")
         return redirect(url_for("settings"))
     try:
-        scans_count, findings_count = import_full_db_excel(file.read(), repository)
+        scans_count, findings_count = import_full_db_excel(
+            file.read(), repository, tenant_id=session.get("tenant_id", "default-tenant")
+        )
         repository.log_audit_event(
             tenant_id=session.get("tenant_id", "default-tenant"),
             actor_user_id=session.get("user_id", ""),
@@ -2546,7 +2563,7 @@ def admin_database_export():
             conn = repository._get_conn()
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         shutil.copy2(DATABASE_PATH, tmp.name)
         repository.log_audit_event(
             tenant_id=session.get("tenant_id", "default-tenant"),
@@ -2820,7 +2837,7 @@ def cancel_scan_job(job_id):
             from core.tasks.celery_app import celery_app
             celery_app.control.revoke(job.task_id, terminate=True)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     repository.mark_scan_job_status(job.id, ScanJobStatus.CANCELLED.value)
     scan = repository.get_scan(job.scan_id, tenant_id=tenant_id)
@@ -2961,9 +2978,32 @@ def ready():
     }), status_code
 
 
+def _metrics_access_allowed() -> bool:
+    """/metrics is unauthenticated for Prometheus, so restrict who can read it.
+
+    - WSA_METRICS_TOKEN set: require "Authorization: Bearer <token>";
+    - otherwise: loopback and private-network callers only (a scraper in the
+      same cluster), unless WSA_METRICS_PUBLIC=true.
+    """
+    token = os.getenv("WSA_METRICS_TOKEN", "")
+    if token:
+        supplied = request.headers.get("Authorization", "")
+        return hmac.compare_digest(supplied, f"Bearer {token}")
+    if os.getenv("WSA_METRICS_PUBLIC", "").lower() in ("1", "true", "yes"):
+        return True
+    import ipaddress
+    try:
+        addr = ipaddress.ip_address((request.remote_addr or "").split("%")[0])
+    except ValueError:
+        return False
+    return addr.is_loopback or addr.is_private
+
+
 @app.route("/metrics")
 def metrics():
     """Prometheus compatible metrics endpoint."""
+    if not _metrics_access_allowed():
+        abort(404)
     tenant_id = "default-tenant"
     queued_jobs = len(repository.list_scan_jobs(tenant_id, status=ScanJobStatus.QUEUED.value))
     running_jobs = len(repository.list_scan_jobs(tenant_id, status=ScanJobStatus.RUNNING.value))
@@ -3117,7 +3157,7 @@ def findings_list():
         if active_tab in ("exceptions", "all"):
             risk_acceptances = repository.list_risk_acceptances(tenant_id)
     except Exception:
-        pass
+        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return render_template(
         "findings.html",
@@ -3425,7 +3465,7 @@ def verify_finding(finding_id):
                 comment="Verification scan dispatched"
             )
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     asset = repository.get_asset(finding.asset_id, tenant_id=tenant_id) if finding.asset_id else None
     target_url = asset.canonical_url if asset else "https://example.com"
@@ -4358,6 +4398,8 @@ def api_v1_business_units():
         data = request.get_json() or {}
         if not data.get("name") or not data.get("code"):
             return jsonify({"error": "name and code are required"}), 400
+        if _business_unit_code_taken(tenant_id, data["code"].strip().upper()):
+            return jsonify({"error": "A business unit with this code already exists"}), 409
         from core.models import BusinessUnit
         bu = BusinessUnit(
             tenant_id=tenant_id,

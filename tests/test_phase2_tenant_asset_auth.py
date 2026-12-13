@@ -18,6 +18,7 @@ from core.models import (
 )
 from core.canonical import canonicalize_url
 from core.authorization import verify_scan_authorization
+from tenant_reset import recreate_tenant
 
 
 class TestPhase2TenantAssetAuthorization(unittest.TestCase):
@@ -30,8 +31,8 @@ class TestPhase2TenantAssetAuthorization(unittest.TestCase):
         # Create two distinct tenants
         self.tenant_a = Tenant(id="tenant-alpha", name="Alpha Corp", slug="alpha")
         self.tenant_b = Tenant(id="tenant-beta", name="Beta Corp", slug="beta")
-        repository.save_tenant(self.tenant_a)
-        repository.save_tenant(self.tenant_b)
+        recreate_tenant(self.tenant_a)
+        recreate_tenant(self.tenant_b)
 
         # Create assets for both tenants
         self.asset_a = Asset(

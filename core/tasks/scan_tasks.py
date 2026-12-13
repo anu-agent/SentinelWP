@@ -37,6 +37,11 @@ from core.repository import (
 )
 from core.authorization import verify_scan_authorization
 from scanners.orchestrator import ScanOrchestrator
+from core.scan_engine import (
+    ScanCancelled,
+    persist_completed_scan,
+    trigger_post_scan_differential,
+)
 
 logger = logging.getLogger("sentinelwp.tasks.scan")
 
@@ -281,13 +286,15 @@ def run_scan_task(self, scan_job_id: str):
         metadata={"scan_id": scan.id, "target": scan.target_url, "attempt": self.request.retries + 1},
     ))
 
-    # Progress Callback
-    def on_progress(pct: int, step_name: str):
-        # Check cancellation midway
+    # Progress callback, called by the engine before each scanner. It also
+    # checks for cancellation (raises ScanCancelled, an InterruptedError).
+    def on_step(step: int, total: int, step_name: str):
         fresh_job = get_scan_job(scan_job_id)
         if fresh_job and fresh_job.status == ScanJobStatus.CANCELLED.value:
-            raise InterruptedError("Scan was cancelled by user request.")
-        update_scan_job_progress(scan_job_id, pct, step_name, worker_id=worker_id)
+            raise ScanCancelled("Scan was cancelled by user request.")
+        # Scanners cover 10-90%; finalization and persistence the rest.
+        pct = 10 + int(80 * (step - 1) / max(1, total))
+        update_scan_job_progress(scan_job_id, pct, f"Running {step_name}", worker_id=worker_id)
 
     try:
         orchestrator = ScanOrchestrator(
@@ -295,78 +302,28 @@ def run_scan_task(self, scan_job_id: str):
             scan_mode=scan.scan_mode,
             tenant_id=job.tenant_id,
             asset_id=job.asset_id,
+            scan_id=scan.id,
         )
 
-        # Run scanner stages with progress reporting
-        update_scan_job_progress(scan_job_id, 15, "Target Recon & Fingerprinting", worker_id=worker_id)
-        completed_scan = orchestrator.run()
+        update_scan_job_progress(scan_job_id, 5, "Target Recon & Fingerprinting", worker_id=worker_id)
+        completed_scan = orchestrator.run(on_step=on_step)
 
-        # Update and save scan results
+        # A cancellation during the last scanner must not be overwritten.
+        fresh_job = get_scan_job(scan_job_id)
+        if fresh_job and fresh_job.status == ScanJobStatus.CANCELLED.value:
+            raise ScanCancelled("Scan was cancelled by user request.")
+
         completed_scan.id = scan.id
         completed_scan.tenant_id = job.tenant_id
         completed_scan.asset_id = job.asset_id
         completed_scan.status = ScanStatus.COMPLETED
-        completed_scan.completed_at = datetime.now(timezone.utc).isoformat()
-        save_scan(completed_scan)
+        if not completed_scan.completed_at:
+            completed_scan.completed_at = datetime.now(timezone.utc).isoformat()
 
-        # Update Asset metadata & Technology Inventory if WordPress detected
-        if job.asset_id:
-            try:
-                asset = get_asset(job.asset_id, tenant_id=job.tenant_id)
-                if asset:
-                    now_iso = datetime.now(timezone.utc).isoformat()
-                    posture_updates: dict = {
-                        "last_scan_id": scan.id,
-                        "last_scan_at": now_iso,
-                        "last_scan_status": "completed",
-                        "last_successful_scan_at": now_iso,
-                        "consecutive_scan_failures": 0,
-                    }
-
-                    if completed_scan.wordpress_detected or completed_scan.is_wordpress:
-                        tags_set = set(t.strip() for t in (asset.tags or "").split(",") if t.strip())
-                        tags_set.add("wordpress")
-                        wp_v = completed_scan.wordpress_version or completed_scan.wp_version
-                        if wp_v and wp_v not in ("Unknown", "Not WordPress"):
-                            tags_set.add(f"wp-{wp_v}")
-                            posture_updates["wp_version"] = wp_v
-                        posture_updates["tags"] = ", ".join(sorted(tags_set))
-
-                    # Capture score for posture summary
-                    if completed_scan.score is not None:
-                        posture_updates["risk_score"] = completed_scan.score
-
-                    update_asset(asset.id, tenant_id=job.tenant_id, **posture_updates)
-
-                if job.asset_id:
-                    from core.technology_inventory import sync_asset_technology_inventory
-
-                    sync_asset_technology_inventory(
-                        job.tenant_id,
-                        job.asset_id,
-                        completed_scan.findings or [],
-                        is_wordpress=bool(completed_scan.wordpress_detected or completed_scan.is_wordpress),
-                        wp_version=completed_scan.wordpress_version or completed_scan.wp_version,
-                        wp_version_source=completed_scan.wordpress_version_source or completed_scan.wp_version_source,
-                        wp_version_confidence=completed_scan.wordpress_version_confidence or completed_scan.wp_version_confidence,
-                    )
-            except Exception as e:
-                logger.warning(f"[{scan_job_id}] Could not update asset metadata or technology inventory: {e}")
-
-        # Persist findings with lifecycle, fingerprinting, and observation tracking
-        if completed_scan.findings:
-            completed_scan.findings = process_scan_findings(
-                scan_id=scan.id,
-                tenant_id=job.tenant_id,
-                asset_id=job.asset_id,
-                raw_findings=completed_scan.findings
-            )
-
-        # S3-GAP-004: Automatic post-scan differential computation.
-        # Triggered only when the scan reached COMPLETED status and there is a
-        # prior completed scan on the same asset to compare against.
-        # Failures are fully isolated — a differential error never corrupts scan data.
-        _trigger_post_scan_differential(scan.id, job.tenant_id, job.asset_id, scan_job_id)
+        update_scan_job_progress(scan_job_id, 92, "Persisting results", worker_id=worker_id)
+        # Same post-scan path as every other runner: save, finding lifecycle,
+        # asset posture, technology inventory, differential, notifications.
+        persist_completed_scan(completed_scan)
 
         # Mark job completed
         mark_scan_job_status(scan_job_id, ScanJobStatus.COMPLETED.value)
@@ -503,7 +460,7 @@ def run_scan_task(self, scan_job_id: str):
                                  last_scan_status="failed",
                                  consecutive_scan_failures=new_failures)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         log_audit_event(AuditEvent(
             tenant_id=job.tenant_id,
@@ -536,77 +493,5 @@ def _trigger_post_scan_differential(
     asset_id: str | None,
     scan_job_id: str,
 ) -> None:
-    """
-    Compute a ScanDifferential between the just-completed scan and the most
-    recent prior completed scan on the same asset.
-
-    Safety invariants (enforced inside compute_scan_differential):
-      - RESOLVED is only emitted when new_scan.status == COMPLETED.
-      - If no prior scan exists, the differential has only NEW changes.
-      - Any exception is caught here — scan completion state is never corrupted.
-
-    Idempotency: if the same scan_id is re-processed (task retry after the
-    worker crashed post-completion), compute_scan_differential will produce the
-    same result.  There is no persistent store for differentials in the current
-    schema so repeated calls are harmless.
-
-    Args:
-        new_scan_id: The just-completed scan.
-        tenant_id:   Tenant scope.
-        asset_id:    Asset scope (None for ad-hoc scans without an asset).
-        scan_job_id: For log correlation only.
-    """
-    try:
-        from core.differential import compute_scan_differential
-        from core.repository import list_scans
-        from core.models import ScanStatus
-
-        if not asset_id:
-            # Ad-hoc scans without an asset_id have no prior scan to compare
-            logger.debug(
-                "[%s] Skipping differential: no asset_id on scan %s",
-                scan_job_id, new_scan_id[:8]
-            )
-            return
-
-        # Find the most recent completed scan before this one on the same asset
-        prior_scans = list_scans(
-            limit=5,
-            filters={
-                "asset_id": asset_id,
-                "tenant_id": tenant_id,
-                "status": ScanStatus.COMPLETED.value,
-            },
-        )
-
-        # Filter out the new scan itself (it is now COMPLETED so will appear)
-        baseline_candidates = [s for s in prior_scans if s.id != new_scan_id]
-        if not baseline_candidates:
-            logger.info(
-                "[%s] No prior completed scan for asset %s — differential skipped (first scan).",
-                scan_job_id, asset_id[:8] if asset_id else "?"
-            )
-            return
-
-        baseline_scan = baseline_candidates[0]
-        diff = compute_scan_differential(
-            baseline_scan_id=baseline_scan.id,
-            new_scan_id=new_scan_id,
-            tenant_id=tenant_id,
-            asset_id=asset_id,
-        )
-        logger.info(
-            "[%s] Post-scan differential complete: NEW=%d PERSISTING=%d RESOLVED=%d REOPENED=%d "
-            "(baseline=%s, new=%s, complete=%s)",
-            scan_job_id,
-            diff.new_count, diff.persisting_count, diff.resolved_count, diff.reopened_count,
-            baseline_scan.id[:8], new_scan_id[:8], diff.is_complete,
-        )
-
-    except Exception as exc:
-        # Differential errors must never propagate to the scan task caller.
-        # A failure here is a non-critical observability gap, not a data corruption risk.
-        logger.warning(
-            "[%s] Post-scan differential failed for scan %s (non-fatal): %s",
-            scan_job_id, new_scan_id[:8], exc,
-        )
+    """Kept for callers and tests; the engine owns the implementation."""
+    trigger_post_scan_differential(new_scan_id, tenant_id, asset_id, log_ref=scan_job_id)

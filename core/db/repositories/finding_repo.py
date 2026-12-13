@@ -1,6 +1,7 @@
 """
 Finding, Observation, and History Repository using SQLAlchemy 2.x
 """
+import logging
 from typing import Optional, List, Tuple, Dict, Any
 from datetime import datetime, timezone
 import html
@@ -27,7 +28,7 @@ class FindingRepository:
         try:
             sev = Severity(m.severity)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         return Finding(
             id=m.id,

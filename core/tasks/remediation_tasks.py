@@ -176,7 +176,7 @@ def deliver_webhook(self, integration_id: str, event: str, payload: dict) -> dic
         try:
             self.retry(countdown=2 ** self.request.retries * 30)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
     return {"status": delivery.status, "delivery_id": delivery.id}
 
 

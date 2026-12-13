@@ -16,20 +16,32 @@ SEVERITY_WEIGHTS = {
     Severity.HIGH: 25.0,
     Severity.MEDIUM: 12.0,
     Severity.LOW: 5.0,
-    Severity.INFO: 1.0,
+    # Informational findings describe the site; they are not risk.
+    Severity.INFO: 0.0,
 }
 
 CATEGORY_MULTIPLIERS = {
+    "compromise_indicator": 1.5,
     "authentication": 1.4,
+    "vulnerability_intelligence": 1.4,
     "enumeration": 1.3,
     "exposure": 1.3,
     "encryption": 1.2,
-    "headers": 1.0,
-    "configuration": 1.1,
     "information_disclosure": 1.2,
+    "rest_api": 1.1,
+    "configuration": 1.1,
     "plugins": 1.1,
-    "vulnerability_intelligence": 1.4,
+    "headers": 1.0,
 }
+
+# Diminishing returns inside a category: the n-th finding counts decay**n.
+CATEGORY_DECAY = 0.7
+
+# Categories that never contribute (scanner failures are not site risk).
+EXCLUDED_CATEGORIES = frozenset({"error"})
+
+# Triage outcomes that remove a finding from the score.
+EXCLUDED_STATUSES = frozenset({"false_positive"})
 
 GRADE_MAP = [
     (0, 15, "A+"),
@@ -51,6 +63,48 @@ def _get_grade(score: float) -> str:
     return "F"
 
 
+def _severity(f) -> Severity:
+    return f.severity if isinstance(f.severity, Severity) else Severity(f.severity)
+
+
+def _status_value(f) -> str:
+    status = getattr(f, "status", None)
+    return str(getattr(status, "value", status) or "").lower()
+
+
+def is_scored(f, confidence_threshold: float) -> bool:
+    """Whether a finding enters the score (and the breakdown)."""
+    if (f.category or "general") in EXCLUDED_CATEGORIES:
+        return False
+    if _status_value(f) in EXCLUDED_STATUSES:
+        return False
+    return f.confidence >= confidence_threshold
+
+
+def _category_contributions(findings: list, confidence_threshold: float) -> dict:
+    """{category: (contribution, [findings])} with decay and multiplier applied.
+
+    Single source of truth for compute_risk_score and
+    compute_category_breakdown, so the breakdown always adds up to the
+    raw total behind the score.
+    """
+    grouped: dict = {}
+    for f in findings:
+        if not is_scored(f, confidence_threshold):
+            continue
+        grouped.setdefault(f.category or "general", []).append(f)
+
+    out = {}
+    for cat, items in grouped.items():
+        weights = sorted(
+            (SEVERITY_WEIGHTS.get(_severity(f), 0.0) * f.confidence for f in items),
+            reverse=True,
+        )
+        decayed = sum(w * (CATEGORY_DECAY ** i) for i, w in enumerate(weights))
+        out[cat] = (decayed * CATEGORY_MULTIPLIERS.get(cat, 1.0), items)
+    return out
+
+
 def compute_risk_score(
     findings: list,
     confidence_threshold: Optional[float] = None,
@@ -65,37 +119,15 @@ def compute_risk_score(
     if normalization_factor is None:
         normalization_factor = NORMALIZATION_FACTOR
 
-    # Filter by confidence
-    filtered = [f for f in findings if f.confidence >= confidence_threshold]
-    if not filtered:
+    contributions = _category_contributions(findings, confidence_threshold)
+    raw_total = sum(c for c, _ in contributions.values())
+    if raw_total <= 0:
         return (0.0, "A+")
-
-    # Group by category, apply diminishing returns within each
-    category_scores = {}
-    for f in filtered:
-        cat = f.category or "general"
-        if cat not in category_scores:
-            category_scores[cat] = []
-        sev = f.severity if isinstance(f.severity, Severity) else Severity(f.severity)
-        weight = SEVERITY_WEIGHTS.get(sev, 1.0)
-        adjusted = weight * f.confidence
-        category_scores[cat].append(adjusted)
-
-    raw_total = 0.0
-    for cat, scores in category_scores.items():
-        scores.sort(reverse=True)
-        multiplier = CATEGORY_MULTIPLIERS.get(cat, 1.0)
-        cat_total = 0.0
-        decay = 0.7
-        for i, s in enumerate(scores):
-            cat_total += s * (decay ** i)
-        raw_total += cat_total * multiplier
 
     # Exponential saturation: score = 100 * (1 - e^(-raw/norm))
     score = 100.0 * (1.0 - math.exp(-raw_total / normalization_factor))
     score = round(min(100.0, max(0.0, score)), 1)
-    grade = _get_grade(score)
-    return (score, grade)
+    return (score, _get_grade(score))
 
 
 def compute_category_breakdown(
@@ -104,22 +136,20 @@ def compute_category_breakdown(
 ) -> dict:
     """
     Returns {category: {count, max_severity, weighted_score}}
+
+    weighted_score is the category's actual contribution to the raw total
+    (decay and multiplier included): the values add up to what the score
+    is computed from.
     """
     if confidence_threshold is None:
         confidence_threshold = CONFIDENCE_THRESHOLD
+    order = list(Severity)
     breakdown = {}
-    for f in findings:
-        if f.confidence < confidence_threshold:
-            continue
-        cat = f.category or "general"
-        if cat not in breakdown:
-            breakdown[cat] = {"count": 0, "max_severity": "info", "weighted_score": 0.0}
-        breakdown[cat]["count"] += 1
-        sev = f.severity if isinstance(f.severity, Severity) else Severity(f.severity)
-        weight = SEVERITY_WEIGHTS.get(sev, 1.0)
-        breakdown[cat]["weighted_score"] += weight * f.confidence
-        sev_order = list(Severity)
-        current_max = Severity(breakdown[cat]["max_severity"])
-        if sev_order.index(sev) < sev_order.index(current_max):
-            breakdown[cat]["max_severity"] = sev.value
+    for cat, (contribution, items) in _category_contributions(findings, confidence_threshold).items():
+        max_sev = min((_severity(f) for f in items), key=order.index)
+        breakdown[cat] = {
+            "count": len(items),
+            "max_severity": max_sev.value,
+            "weighted_score": round(contribution, 2),
+        }
     return breakdown

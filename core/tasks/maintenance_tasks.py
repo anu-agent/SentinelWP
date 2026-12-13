@@ -63,7 +63,7 @@ def dispatch_scheduled_scans_task() -> Dict[str, Any]:
                     sched.paused_until = None
                     update_scheduled_scan(sched)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         try:
             next_run_dt = datetime.fromisoformat(sched.next_run_at)
@@ -804,7 +804,7 @@ def process_intel_reassessment_queue_task(self) -> Dict[str, Any]:
                     )
                 _safe_commit(conn)
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     return {
         "status": "success",

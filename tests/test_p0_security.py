@@ -10,7 +10,6 @@ from core.risk_engine import compute_risk_score
 from reports.generator import _build_executive_summary_details
 from scanners.base import BaseScanner, is_safe_target_url
 from scanners.orchestrator import SCAN_PROFILES
-from scanners.bruteforce_scanner import BruteForceScanner
 from scanners.enumeration_scanner import EnumerationScanner
 from config import get_validated_secret_key
 
@@ -208,45 +207,16 @@ class TestP0SSRFAndNetworkSafety(unittest.TestCase):
 
 
 class TestP0CredentialAndPIISafety(unittest.TestCase):
-    def test_bruteforce_scanner_excluded_from_full_profile(self):
-        full_scanners = SCAN_PROFILES["full"]
-        self.assertNotIn(
-            BruteForceScanner,
-            full_scanners,
-            "BruteForceScanner must NOT be part of standard 'full' scan profile!"
-        )
+    def test_no_bruteforce_scanner_in_any_profile(self):
+        for name, scanners in SCAN_PROFILES.items():
+            self.assertNotIn(
+                "BruteForceScanner", [getattr(s, "__name__", "") for s in scanners],
+                f"No credential-guessing scanner may run in the '{name}' profile",
+            )
 
-    @patch("scanners.base.requests.Session.get")
-    @patch("scanners.base.requests.Session.post")
-    def test_bruteforce_zero_password_persistence(self, mock_post, mock_get):
-        get_resp = MagicMock()
-        get_resp.status_code = 200
-        get_resp.is_redirect = False
-        mock_get.return_value = get_resp
-
-        post_resp = MagicMock()
-        post_resp.status_code = 302
-        post_resp.is_redirect = False
-        post_resp.headers = {"Location": "https://example.org/wp-admin/"}
-        mock_post.return_value = post_resp
-
-        scanner = BruteForceScanner("https://example.org")
-        scanner.ALLOW_BRUTEFORCE = True  # Explicit opt-in required since FUNC-003 guard
-        findings = scanner.scan()
-
-        self.assertTrue(len(findings) > 0)
-        finding = findings[0]
-
-        # Zero plaintext password policy
-        raw_str = str(finding.raw_data)
-        desc_str = finding.description
-        self.assertNotIn("admin:admin", desc_str)
-        self.assertNotIn("password", raw_str)
-        self.assertNotIn("123456", raw_str)
-
-        self.assertTrue(finding.raw_data.get("credential_control_failed"))
-        self.assertIn("account_identifier_hashes", finding.raw_data)
-        self.assertGreater(finding.raw_data.get("attempt_count", 0), 0)
+    def test_bruteforce_scanner_module_removed(self):
+        import importlib.util
+        self.assertIsNone(importlib.util.find_spec("scanners.bruteforce_scanner"))
 
     @patch("scanners.base.requests.Session.get")
     def test_enumeration_scanner_pii_minimization(self, mock_get):

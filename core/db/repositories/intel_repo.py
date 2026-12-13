@@ -1,6 +1,7 @@
 """
 Vulnerability Intelligence Sync Status and Freshness Repository using SQLAlchemy 2.x
 """
+import logging
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
 from sqlalchemy import select
@@ -85,7 +86,7 @@ class IntelRepository:
                     age = int((datetime.now(timezone.utc) - last_dt).total_seconds())
                     model.freshness_age_seconds = age
                 except Exception:
-                    pass
+                    logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
         self.session.flush()
         return self._to_domain(model)

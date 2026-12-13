@@ -1,6 +1,7 @@
 """
 User Repository using SQLAlchemy 2.x
 """
+import logging
 from typing import Optional, List
 from sqlalchemy import select, and_, func
 from sqlalchemy.orm import Session
@@ -18,12 +19,12 @@ class UserRepository:
         try:
             role_val = UserRole(m.role)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         status_val = UserStatus.PENDING
         try:
             status_val = UserStatus(m.status)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         return User(
             id=m.id,
             tenant_id=m.tenant_id,
@@ -112,7 +113,7 @@ class UserRepository:
         allowed = {"username", "password_hash", "email", "role", "status", "tenant_id"}
         for k, v in kwargs.items():
             if k in allowed:
-                val = v.value if hasattr(v, "value") else str(v)
+                val = v.value if hasattr(v, "value") else (None if v is None else str(v))
                 setattr(model, k, val)
         self.session.flush()
         return True

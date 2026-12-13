@@ -2,6 +2,35 @@
 
 All notable changes to SentinelWP are documented in this file.
 
+## [Unreleased] — Security & accuracy audit remediation
+
+### Security
+- Removed a hard-coded login backdoor for the `admin` user (`core/auth/login.py`).
+- Whole-database export/import and tenant offboarding restricted to platform admins (`WSA_PLATFORM_TENANT_ID`); weak/missing `WSA_SECRET_KEY` outside production now uses a persisted random per-install key.
+- OIDC: full ID-token claim validation, single-use state/nonce, HTTPS token endpoint, issuer+subject identity, tenant mapping only to existing active tenants.
+- Sessions revalidated against the database on every request (disabled/deleted users and password changes end sessions); constant-time hash comparison.
+- Viewer API keys/sessions can no longer write; risk acceptance only through its workflow; access requests routed per tenant.
+- Connect-time IP validation for every scanner connection (DNS rebinding), streamed 10 MiB response cap, TLS verification for third-party feeds.
+- Excel import scoped to the importing tenant (could attach findings to another tenant's scan); operational reset no longer erases the audit log.
+- Logout is a CSRF-protected POST; `/metrics` restricted (token or loopback/private networks).
+
+### Fixed
+- Vulnerability matching: version normalisation, empty ranges, per-record dedup, stable fingerprints, theme CVE matching, update finding for untracked legacy WordPress branches.
+- Passive profile limited to homepage/TLS/DNS/WHOIS/security.txt; false positives in exposure, headers, WAF, enumeration and core-advisory checks; sub-directory installs scanned at their root.
+- Unified scan engine (`core/scan_engine.py`) for sync, async and Celery runners: async scans now get finding lifecycle processing (fingerprints, SLA, priority), never stay `RUNNING`, honour cancellation, free in-memory progress, keep WordPress version source/confidence; Celery soft time limits and cancellations are no longer swallowed as scanner errors; notifications for new HIGH/CRITICAL findings actually sent.
+- Scoring: INFO findings and scanner errors excluded, multipliers for `compromise_indicator`/`rest_api`, breakdown consistent with score, rescoring after false-positive triage, P1 reachable without KEV.
+- `INSERT OR REPLACE` on parent tables replaced by UPSERT: re-saving a tenant no longer cascades deletes to its assets, audit log, API keys, etc.
+- PostgreSQL adapter: user management methods, `get_scan` with findings, `ensure_default_tenant`, asset monitoring/posture columns mapped in the ORM.
+- Duplicate business-unit codes rejected (409 / flash) instead of silently replacing the existing unit.
+
+### Removed
+- Dead `core/auth.py` module and the disabled `scanners/bruteforce_scanner.py`; the `full` profile is an explicit alias of `safe-active`.
+
+### Changed
+- Severity: username enumeration and open registration MEDIUM (was HIGH), RSS display names LOW, missing HSTS MEDIUM.
+- Silent `except Exception: pass` blocks log at DEBUG level.
+- Test suite: outbound network and background scan threads blocked by default; `tests/tenant_reset.py` for explicit tenant resets.
+
 ## [5.1.0] — 2026-12-09
 
 ### Added

@@ -1091,10 +1091,14 @@ def _unsanitize_excel_cell(val):
     return s
 
 
-def import_full_db_excel(file_bytes: bytes, repository) -> tuple[int, int]:
+def import_full_db_excel(file_bytes: bytes, repository, tenant_id: str = "default-tenant") -> tuple[int, int]:
     """
     Imports a full database backup Excel workbook (.xlsx) into SQLite without distorting existing records.
     Returns (imported_scans_count, imported_findings_count).
+
+    Everything is imported into tenant_id. A scan id that already exists in
+    another tenant is skipped (as are its findings): an import must never
+    write into, or collide with, another tenant's data.
     """
     from core.models import ScanResult, Finding, ScanStatus, Severity
     import uuid
@@ -1138,23 +1142,24 @@ def import_full_db_excel(file_bytes: bytes, repository) -> tuple[int, int]:
                 except ValueError:
                     status_enum = ScanStatus.COMPLETED
 
-                existing = repository.get_scan(scan_id)
-                if not existing:
-                    new_scan = ScanResult(
-                        id=scan_id,
-                        target_url=target_url,
-                        status=status_enum,
-                        scan_mode=scan_mode,
-                        score=score,
-                        grade=grade,
-                        is_wordpress=is_wordpress,
-                        wp_version=wp_ver,
-                        initiated_by=initiated_by,
-                        started_at=started_at,
-                        completed_at=completed_at
-                    )
-                    repository.save_scan(new_scan)
-                    imported_scans += 1
+                if repository.get_scan(scan_id) is not None:
+                    continue  # already present (this tenant or another one)
+                new_scan = ScanResult(
+                    id=scan_id,
+                    tenant_id=tenant_id,
+                    target_url=target_url,
+                    status=status_enum,
+                    scan_mode=scan_mode,
+                    score=score,
+                    grade=grade,
+                    is_wordpress=is_wordpress,
+                    wp_version=wp_ver,
+                    initiated_by=initiated_by,
+                    started_at=started_at,
+                    completed_at=completed_at
+                )
+                repository.save_scan(new_scan)
+                imported_scans += 1
 
     # 2. Parse All Findings Log sheet
     if "All Findings Log" in wb.sheetnames:
@@ -1204,7 +1209,7 @@ def import_full_db_excel(file_bytes: bytes, repository) -> tuple[int, int]:
                 if patched_version:
                     raw_data["patched_version"] = patched_version
 
-                existing_scan = repository.get_scan(scan_id)
+                existing_scan = repository.get_scan(scan_id, tenant_id=tenant_id)
                 if existing_scan:
                     existing_findings = getattr(existing_scan, "findings", []) or []
                     duplicate = any(f.title == title for f in existing_findings)
@@ -1212,6 +1217,8 @@ def import_full_db_excel(file_bytes: bytes, repository) -> tuple[int, int]:
                         new_finding = Finding(
                             id=str(uuid.uuid4()),
                             scan_id=scan_id,
+                            tenant_id=tenant_id,
+                            asset_id=existing_scan.asset_id,
                             severity=sev_enum,
                             category=category,
                             title=title,

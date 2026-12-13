@@ -1,6 +1,7 @@
 """
 Scan Repository using SQLAlchemy 2.x
 """
+import logging
 from typing import Optional, List
 from sqlalchemy import select, and_, delete, func
 from sqlalchemy.orm import Session
@@ -18,7 +19,7 @@ class ScanRepository:
         try:
             status_val = ScanStatus(m.status)
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
         wp_det = m.wordpress_detected if getattr(m, "wordpress_detected", None) is not None else m.is_wordpress
         wp_v = m.wordpress_version if getattr(m, "wordpress_version", None) is not None else m.wp_version
         wp_src = m.wordpress_version_source if getattr(m, "wordpress_version_source", None) is not None else getattr(m, "wp_version_source", None)

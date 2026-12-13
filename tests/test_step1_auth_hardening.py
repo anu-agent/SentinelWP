@@ -6,6 +6,7 @@ Step 1 (authentication / authorization) regression tests:
 - Findings: RISK_ACCEPTED only through the approval workflow
 - Access requests: filed and handled per tenant
 """
+from tenant_reset import recreate_tenant
 import base64
 import json
 import os
@@ -63,7 +64,7 @@ def _id_token(**overrides) -> str:
 
 def _reset_tenants():
     for tid, slug in (("default-tenant", "default"), ("tenant-b", "tenant-b"), ("tenant-c", "tenant-c")):
-        repository.save_tenant(Tenant(id=tid, name=tid, slug=slug, status="active"))
+        recreate_tenant(Tenant(id=tid, name=tid, slug=slug, status="active"))
 
 
 class _AppCase(unittest.TestCase):

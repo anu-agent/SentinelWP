@@ -35,9 +35,33 @@ class AssetRepository:
             wp_version=getattr(m, "wp_version", None),
             detected_themes=getattr(m, "detected_themes", None) or "",
             detected_plugins=getattr(m, "detected_plugins", None) or "",
+            business_unit_id=getattr(m, "business_unit_id", None),
+            wp_install_path=m.wp_install_path or "/",
+            monitoring_enabled=bool(m.monitoring_enabled),
+            monitoring_paused_at=m.monitoring_paused_at,
+            last_scan_id=m.last_scan_id,
+            last_scan_at=m.last_scan_at,
+            last_scan_status=m.last_scan_status,
+            last_successful_scan_at=m.last_successful_scan_at,
+            consecutive_scan_failures=m.consecutive_scan_failures or 0,
+            risk_score=m.risk_score,
             created_at=m.created_at,
             updated_at=m.updated_at,
         )
+
+    @staticmethod
+    def _monitoring_fields(asset: Asset) -> dict:
+        return {
+            "wp_install_path": getattr(asset, "wp_install_path", "/") or "/",
+            "monitoring_enabled": 1 if getattr(asset, "monitoring_enabled", False) else 0,
+            "monitoring_paused_at": getattr(asset, "monitoring_paused_at", None),
+            "last_scan_id": getattr(asset, "last_scan_id", None),
+            "last_scan_at": getattr(asset, "last_scan_at", None),
+            "last_scan_status": getattr(asset, "last_scan_status", None),
+            "last_successful_scan_at": getattr(asset, "last_successful_scan_at", None),
+            "consecutive_scan_failures": getattr(asset, "consecutive_scan_failures", 0) or 0,
+            "risk_score": getattr(asset, "risk_score", None),
+        }
 
     @staticmethod
     def _auth_to_domain(m: ScanAuthorizationModel) -> ScanAuthorization:
@@ -142,6 +166,7 @@ class AssetRepository:
             detected_plugins=getattr(asset, "detected_plugins", "") or "",
             created_at=asset.created_at,
             updated_at=asset.updated_at,
+            **self._monitoring_fields(asset),
         )
         self.session.add(model)
         self.session.flush()
@@ -171,6 +196,8 @@ class AssetRepository:
                 model.detected_themes = asset.detected_themes
             if getattr(asset, "detected_plugins", None):
                 model.detected_plugins = asset.detected_plugins
+            for key, value in self._monitoring_fields(asset).items():
+                setattr(model, key, value)
             model.updated_at = asset.updated_at or datetime.now(timezone.utc).isoformat()
             self.session.flush()
             return self._asset_to_domain(model)
@@ -187,7 +214,9 @@ class AssetRepository:
         if not model:
             return False
         for k, v in kwargs.items():
-            if hasattr(model, k):
+            if k in AssetModel.__table__.columns and k != "id":
+                if k == "monitoring_enabled" and isinstance(v, bool):
+                    v = 1 if v else 0
                 setattr(model, k, v)
         if "updated_at" not in kwargs:
             model.updated_at = datetime.now(timezone.utc).isoformat()

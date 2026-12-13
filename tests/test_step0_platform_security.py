@@ -5,6 +5,7 @@ Step 0 (P0) regression tests:
 - tenant offboarding (UI + API) restricted to platform admins
 - no public default secret key outside production
 """
+from tenant_reset import recreate_tenant
 import os
 import sys
 import tempfile
@@ -36,9 +37,9 @@ class _Base(unittest.TestCase):
         app.config["WTF_CSRF_ENABLED"] = False
         self.client = app.test_client()
         repository.init_db(force=True)
-        # init_db(force=True) keeps tenants: reset them to active on every test.
+        # init_db(force=True) keeps tenants: recreate them active on every test.
         for tid, slug in ((PLATFORM, "default"), (OTHER, "tenant-b"), (VICTIM, "tenant-c")):
-            repository.save_tenant(Tenant(id=tid, name=tid, slug=slug, status="active"))
+            recreate_tenant(Tenant(id=tid, name=tid, slug=slug, status="active"))
 
     def _login(self, tenant_id, role="admin", user_id="u-1"):
         with self.client.session_transaction() as sess:

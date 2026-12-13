@@ -23,6 +23,7 @@ from unittest.mock import patch, MagicMock, call
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
+from tenant_reset import recreate_tenant
 
 
 # ---------------------------------------------------------------------------
@@ -38,7 +39,7 @@ def _make_tenant(tenant_id="t1"):
     from core.models import Tenant
     from core.repository import save_tenant
     t = Tenant(id=tenant_id, name="Sprint4", slug="s4")
-    save_tenant(t)
+    recreate_tenant(t)
     return t
 
 
@@ -402,7 +403,7 @@ class TestMonitoringAPIs:
         from core.models import Asset
         from core.repository import save_asset, save_tenant
         from core.models import Tenant
-        save_tenant(Tenant(id="t2", name="Other", slug="other"))
+        recreate_tenant(Tenant(id="t2", name="Other", slug="other"))
         a_other = Asset(tenant_id="t2", canonical_url="https://other.com", hostname="other.com")
         save_asset(a_other)
 
@@ -436,7 +437,7 @@ class TestMonitoringAPIs:
         """Asset belonging to t2 should return 404 for t1 session."""
         from core.models import Asset, Tenant
         from core.repository import save_asset, save_tenant
-        save_tenant(Tenant(id="t2", name="T2", slug="t2"))
+        recreate_tenant(Tenant(id="t2", name="T2", slug="t2"))
         a = Asset(tenant_id="t2", canonical_url="https://t2.com", hostname="t2.com")
         save_asset(a)
 
@@ -477,7 +478,7 @@ class TestMonitoringAPIs:
     def test_lifecycle_404_for_wrong_tenant(self):
         from core.models import Asset, Tenant
         from core.repository import save_asset, save_tenant
-        save_tenant(Tenant(id="t3", name="T3", slug="t3"))
+        recreate_tenant(Tenant(id="t3", name="T3", slug="t3"))
         a = Asset(tenant_id="t3", canonical_url="https://t3.com", hostname="t3.com")
         save_asset(a)
 
@@ -539,7 +540,7 @@ class TestMonitoringAPIs:
     def test_pause_404_wrong_tenant(self):
         from core.models import ScheduledScan, Tenant
         from core.repository import save_scheduled_scan, save_tenant
-        save_tenant(Tenant(id="t4", name="T4", slug="t4"))
+        recreate_tenant(Tenant(id="t4", name="T4", slug="t4"))
         sched = ScheduledScan(
             tenant_id="t4",
             target_url="https://t4.com",
@@ -852,7 +853,7 @@ class TestEndToEndWorkflow:
         """Assets from different tenants produce isolated differentials."""
         from core.models import Tenant
         from core.repository import save_tenant
-        save_tenant(Tenant(id="t5", name="T5", slug="t5"))
+        recreate_tenant(Tenant(id="t5", name="T5", slug="t5"))
 
         asset_t1 = _make_asset(tenant_id="t1", canonical_url="https://t1.com")
         asset_t5 = _make_asset(tenant_id="t5", canonical_url="https://t5.com")

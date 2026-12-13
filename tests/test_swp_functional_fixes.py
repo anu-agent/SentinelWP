@@ -2,6 +2,7 @@
 SWP residual functional regression: BU↔asset UI, live auth badge sync,
 admin access-request queue, and executive PDF enrichment.
 """
+from tenant_reset import recreate_tenant
 import os
 import sys
 import unittest
@@ -30,7 +31,7 @@ class TestSWPFunctionalFixes(unittest.TestCase):
         repository.init_db(force=True)
 
         self.tenant_id = "default-tenant"
-        repository.save_tenant(Tenant(id=self.tenant_id, name="Default", slug="default"))
+        recreate_tenant(Tenant(id=self.tenant_id, name="Default", slug="default"))
 
         self.admin = User(
             id="swp-admin-1",
@@ -43,13 +44,19 @@ class TestSWPFunctionalFixes(unittest.TestCase):
         )
         repository.save_user(self.admin)
 
-        self.bu = BusinessUnit(
-            tenant_id=self.tenant_id,
-            name="Finance IT",
-            code="FIN-IT",
-            criticality="high",
-        )
-        repository.save_business_unit(self.bu)
+        # init_db(force=True) keeps business units: reuse the one from a
+        # previous test (codes are unique per tenant).
+        existing = [b for b in repository.list_business_units(self.tenant_id) if b.code == "FIN-IT"]
+        if existing:
+            self.bu = existing[0]
+        else:
+            self.bu = BusinessUnit(
+                tenant_id=self.tenant_id,
+                name="Finance IT",
+                code="FIN-IT",
+                criticality="high",
+            )
+            repository.save_business_unit(self.bu)
 
         self.asset = Asset(
             tenant_id=self.tenant_id,

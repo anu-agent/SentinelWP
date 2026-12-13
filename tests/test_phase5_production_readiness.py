@@ -27,6 +27,7 @@ from core.tenant_lifecycle import soft_delete_tenant, hard_delete_tenant
 from core import repository
 from core.models import Tenant, Asset, ScanResult, ScanStatus, APIKey, ScheduledScan
 from config import validate_production_config
+from tenant_reset import recreate_tenant
 
 
 class TestOIDCAuthentication(unittest.TestCase):
@@ -167,7 +168,7 @@ class TestAPIKeyRotation(unittest.TestCase):
         repository.init_db()
         self.tenant_id = "test-rot-tenant"
         self.tenant = Tenant(id=self.tenant_id, name="Rotation Test Tenant", slug="rot-tenant")
-        repository.save_tenant(self.tenant)
+        recreate_tenant(self.tenant)
 
         self.key = APIKey(
             id="key-old-123",
@@ -258,7 +259,7 @@ class TestTenantLifecycleManagement(unittest.TestCase):
         repository.init_db()
         self.tenant_id = f"offboard-tenant-{uuid.uuid4().hex[:12]}"
         self.tenant = Tenant(id=self.tenant_id, name="Offboard Target", slug=f"slug-{self.tenant_id}")
-        repository.save_tenant(self.tenant)
+        recreate_tenant(self.tenant)
 
         # Create child assets, keys, schedules
         self.asset = Asset(

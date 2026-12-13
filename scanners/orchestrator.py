@@ -20,7 +20,6 @@ from scanners.waf_scanner import WAFScanner
 from scanners.robots_scanner import RobotsScanner
 from scanners.db_export_scanner import DBExportScanner
 from scanners.xmlrpc_scanner import XMLRPCScanner
-from scanners.bruteforce_scanner import BruteForceScanner
 from scanners.rest_api_scanner import RESTAPIScanner
 from scanners.cookie_scanner import CookieSecurityScanner
 from scanners.whois_scanner import WhoisScanner
@@ -72,29 +71,13 @@ SCAN_PROFILES = {
         DNSScanner,
         PhpArtifactScanner,
     ],
-    # 'full' profile is maintained for backward compatibility as an extended safe profile;
-    # BruteForceScanner has been removed to enforce Enterprise Credential Safety.
-    "full": [
-        WordPressDetector,
-        CoreSecurityScanner,
-        EnumerationScanner,
-        ExposureScanner,
-        HeadersScanner,
-        TLSScanner,
-        PluginScanner,
-        ThemeScanner,
-        WAFScanner,
-        RobotsScanner,
-        DBExportScanner,
-        XMLRPCScanner,
-        RESTAPIScanner,
-        CookieSecurityScanner,
-        WhoisScanner,
-        SecurityTxtScanner,
-        DNSScanner,
-        PhpArtifactScanner,
-    ],
+    # 'full' is kept for backward compatibility (API clients, saved schedules)
+    # and runs exactly the safe-active scanners; it is defined below as a copy.
 }
+
+# 'full' == 'safe-active' (one list to maintain). There is no brute-force or
+# other credential-guessing scanner in SentinelWP.
+SCAN_PROFILES["full"] = list(SCAN_PROFILES["safe-active"])
 
 # Legacy compatibility alias
 ALL_SCANNERS = SCAN_PROFILES["full"]
@@ -110,19 +93,24 @@ class ScanOrchestrator:
         scan_mode: str = "passive",
         tenant_id: str = "default-tenant",
         asset_id: Optional[str] = None,
+        scan_id: Optional[str] = None,
     ):
         self.target_url = target_url
         self.scan_mode = scan_mode
         self.tenant_id = tenant_id
         self.asset_id = asset_id
+        self.scan_id = scan_id
 
-    def run(self) -> ScanResult:
+    def run(self, on_step=None) -> ScanResult:
+        """Run scanners and finalize; persistence is left to the caller."""
         return run_scan(
             self.target_url,
             scan_mode=self.scan_mode,
             tenant_id=self.tenant_id,
             asset_id=self.asset_id,
             persist=False,
+            scan_id=self.scan_id,
+            on_step=on_step,
         )
 
 
@@ -183,6 +171,8 @@ def run_scan(
     persist: bool = True,
     tenant_id: str = "default-tenant",
     asset_id: Optional[str] = None,
+    scan_id: Optional[str] = None,
+    on_step=None,
 ) -> ScanResult:
     """
     Execute a scan against target_url using the selected scan mode.
@@ -220,7 +210,9 @@ def run_scan(
         except Exception:
             asset_id = None
 
+    scan_kwargs = {"id": scan_id} if scan_id else {}
     scan = ScanResult(
+        **scan_kwargs,
         target_url=target_url,
         status=ScanStatus.RUNNING,
         scan_mode=scan_mode,
@@ -232,102 +224,18 @@ def run_scan(
     if persist:
         repository.save_scan(scan)
 
-    scanners_to_run = scanner_classes or SCAN_PROFILES.get(scan_mode, SCAN_PROFILES["passive"])
-    all_findings = []
+    from core.scan_engine import complete_scan, persist_completed_scan, run_scanners
 
-    for scanner_cls in scanners_to_run:
-        scanner = None
-        try:
-            scanner = prepare_scanner(scanner_cls, target_url, scan_mode, all_findings)
-            findings = scanner.scan()
-            for f in findings:
-                f.scan_id = scan.id
-            all_findings.extend(findings)
-        except Exception as e:
-            # Log but don't fail the entire scan
-            from core.models import Finding, Severity
-            err_finding = Finding(
-                scan_id=scan.id,
-                category="error",
-                title=f"Scanner Error: {scanner_cls.__name__}",
-                description=str(e)[:500],
-                severity=Severity.INFO,
-                confidence=0.5,
-            )
-            all_findings.append(err_finding)
-        finally:
-            if scanner is not None:
-                scanner.close()
-
-    # Determine WP status and core version exclusively from WordPressDetector finding
-    wp_detector_findings = [
-        f for f in all_findings
-        if f.title == "WordPress CMS Detected" or (f.raw_data.get("is_wordpress") is True and f.raw_data.get("wp_confidence") is not None)
-    ]
-    if wp_detector_findings:
-        wp_f = wp_detector_findings[0]
-        scan.wordpress_detected = True
-        scan.is_wordpress = True
-        ver_val = wp_f.raw_data.get("version")
-        if ver_val and str(ver_val).strip() and str(ver_val).strip().lower() not in ("none", "null", "unknown"):
-            v_str = str(ver_val).strip()
-            v_src = wp_f.raw_data.get("version_source")
-            v_conf = wp_f.raw_data.get("version_confidence")
-            scan.wordpress_version = v_str
-            scan.wordpress_version_source = v_src
-            scan.wordpress_version_confidence = v_conf
-            scan.wp_version = v_str
-            scan.wp_version_source = v_src
-            scan.wp_version_confidence = v_conf
-        else:
-            scan.wordpress_version = "Unknown"
-            scan.wordpress_version_source = None
-            scan.wordpress_version_confidence = None
-            scan.wp_version = "Unknown"
-            scan.wp_version_source = None
-            scan.wp_version_confidence = None
-    else:
-        # Check if any finding explicitly identified WordPress
-        any_wp = [f for f in all_findings if f.raw_data.get("is_wordpress") is True]
-        if any_wp:
-            scan.wordpress_detected = True
-            scan.is_wordpress = True
-            scan.wordpress_version = "Unknown"
-            scan.wordpress_version_source = None
-            scan.wordpress_version_confidence = None
-            scan.wp_version = "Unknown"
-            scan.wp_version_source = None
-            scan.wp_version_confidence = None
-        else:
-            scan.wordpress_detected = False
-            scan.is_wordpress = False
-            scan.wordpress_version = "Not WordPress"
-            scan.wordpress_version_source = None
-            scan.wordpress_version_confidence = None
-            scan.wp_version = "Not WordPress"
-            scan.wp_version_source = None
-            scan.wp_version_confidence = None
-
-    whois_findings = [f for f in all_findings if f.raw_data.get("whois_info")]
-    if whois_findings:
-        scan.whois_info = whois_findings[0].raw_data["whois_info"]
-
-    from core.scan_pipeline import finalize_scan_findings
-
-    all_findings = finalize_scan_findings(all_findings, scan)
-    score, grade = compute_risk_score(all_findings)
-    scan.score = score
-    scan.grade = grade
-    scan.findings = all_findings
-    for f in scan.findings:
-        f.tenant_id = scan.tenant_id
-        f.asset_id = scan.asset_id
-
-    scan.status = ScanStatus.COMPLETED
-    scan.completed_at = datetime.now(timezone.utc).isoformat()
+    all_findings = run_scanners(
+        scan.id,
+        target_url,
+        scan_mode,
+        scanner_classes=scanner_classes,
+        on_step=on_step,
+    )
+    complete_scan(scan, all_findings)
 
     if persist:
-        repository.save_scan(scan)
-        repository.save_findings_bulk(all_findings)
+        persist_completed_scan(scan)
 
     return scan

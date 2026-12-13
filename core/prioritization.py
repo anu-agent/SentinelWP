@@ -87,9 +87,19 @@ def calculate_priority_score(
     # Cap at 100.0 and round
     score = min(100.0, max(0.0, round(score, 1)))
 
-    # Priority Band classification
-    # Any KEV finding with high severity or score >= 80 is P1
-    if score >= 80.0 or (kev and score >= 65.0):
+    # Priority Band classification.
+    # Without KEV the score tops out at 75 (35+15+15+5+5), so ">= 80" alone
+    # made P1 unreachable for non-KEV findings. P1 is therefore:
+    #   - score >= 80, or
+    #   - a KEV finding with score >= 65, or
+    #   - a critical finding (CVSS >= 9.0 or CRITICAL severity) with
+    #     score >= 65, e.g. critical on an internet-facing tier-1 asset with
+    #     a meaningful exploit probability.
+    sev_value = severity.value if isinstance(severity, Severity) else str(severity).lower()
+    is_critical = (cvss_score is not None and 0.0 <= cvss_score <= 10.0 and cvss_score >= 9.0) or (
+        (cvss_score is None or not 0.0 <= cvss_score <= 10.0) and sev_value == "critical"
+    )
+    if score >= 80.0 or (kev and score >= 65.0) or (is_critical and score >= 65.0):
         band = "P1"
     elif score >= 60.0:
         band = "P2"

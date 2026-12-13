@@ -18,6 +18,7 @@ from scanners.base import is_safe_target_url
 from core.vulnerability_intelligence.version_matcher import parse_version, is_version_affected
 from scanners.base import BaseScanner
 from core.tasks.maintenance_tasks import recover_stale_outbox_events_task
+from tenant_reset import recreate_tenant
 
 
 class TestSprint7NvdEnrichmentFix(unittest.TestCase):
@@ -134,9 +135,9 @@ class TestSprint7SecurityAndTenantIsolation(unittest.TestCase):
         self.tenant_a = "tenant-s7-a"
         self.tenant_b = "tenant-s7-b"
         if not repository.get_tenant(self.tenant_a):
-            repository.save_tenant(Tenant(id=self.tenant_a, name="Tenant A", slug="tenant-a"))
+            recreate_tenant(Tenant(id=self.tenant_a, name="Tenant A", slug="tenant-a"))
         if not repository.get_tenant(self.tenant_b):
-            repository.save_tenant(Tenant(id=self.tenant_b, name="Tenant B", slug="tenant-b"))
+            recreate_tenant(Tenant(id=self.tenant_b, name="Tenant B", slug="tenant-b"))
 
         self.asset_a = Asset(
             id=f"asset-s7-a-{uuid.uuid4()}",
@@ -195,7 +196,7 @@ class TestSprint7DistributedReliability(unittest.TestCase):
     def test_outbox_event_claim_and_stale_recovery_guarantee(self):
         """Stale PROCESSING outbox events are recovered idempotently without duplicating scan jobs."""
         tenant_id = f"tenant-outbox-{uuid.uuid4()}"
-        repository.save_tenant(Tenant(id=tenant_id, name="Outbox Tenant", slug="outbox"))
+        recreate_tenant(Tenant(id=tenant_id, name="Outbox Tenant", slug="outbox"))
 
         # Create a stale outbox event
         event_id = f"evt-{uuid.uuid4()}"

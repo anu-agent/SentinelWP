@@ -50,6 +50,7 @@ class TestFullScanModeDeprecationWarning(unittest.TestCase):
         with patch("scanners.orchestrator._orch_logger") as mock_log, \
              patch("scanners.orchestrator.BaseScanner.validate_target", return_value=(True, "")), \
              patch("scanners.orchestrator.repository") as mock_repo, \
+             patch("core.scan_engine.repository"), \
              patch("scanners.orchestrator.compute_risk_score", return_value=(0.0, "A+")):
 
             # Prevent any real scanner from running
@@ -74,6 +75,7 @@ class TestFullScanModeDeprecationWarning(unittest.TestCase):
         with patch("scanners.orchestrator._orch_logger") as mock_log, \
              patch("scanners.orchestrator.BaseScanner.validate_target", return_value=(True, "")), \
              patch("scanners.orchestrator.repository") as mock_repo, \
+             patch("core.scan_engine.repository"), \
              patch("scanners.orchestrator.compute_risk_score", return_value=(0.0, "A+")):
 
             with patch("scanners.orchestrator.SCAN_PROFILES", {"passive": [], "safe-active": [], "full": []}):
@@ -94,32 +96,17 @@ class TestFullScanModeDeprecationWarning(unittest.TestCase):
 # =============================================================================
 
 class TestBruteForceDeprecationGuard(unittest.TestCase):
-    """FUNC-003: BruteForceScanner.scan() must raise RuntimeError unless ALLOW_BRUTEFORCE=True."""
+    """FUNC-003: the deprecated brute-force scanner has been removed entirely."""
 
-    def test_scan_raises_without_allow_flag(self):
-        from scanners.bruteforce_scanner import BruteForceScanner
-        scanner = BruteForceScanner("https://example.com")
-        assert scanner.ALLOW_BRUTEFORCE is False, "Default ALLOW_BRUTEFORCE must be False"
-        with self.assertRaises(RuntimeError) as ctx:
-            scanner.scan()
-        assert "deprecated" in str(ctx.exception).lower() or "disabled" in str(ctx.exception).lower()
-
-    def test_scan_runs_when_allow_flag_set(self):
-        """With ALLOW_BRUTEFORCE=True, scan() must proceed (not raise on the guard)."""
-        from scanners.bruteforce_scanner import BruteForceScanner
-        scanner = BruteForceScanner("https://example.com")
-        scanner.ALLOW_BRUTEFORCE = True
-        with patch.object(scanner, "_test_default_credentials", return_value=None) as mock_creds:
-            result = scanner.scan()
-            mock_creds.assert_called_once()
-        assert isinstance(result, list)
+    def test_bruteforce_module_is_gone(self):
+        import importlib.util
+        assert importlib.util.find_spec("scanners.bruteforce_scanner") is None
 
     def test_bruteforce_not_in_any_automated_profile(self):
-        """BruteForceScanner must not appear in passive, safe-active, or full profiles."""
         from scanners.orchestrator import SCAN_PROFILES
-        from scanners.bruteforce_scanner import BruteForceScanner
         for profile_name, scanners in SCAN_PROFILES.items():
-            assert BruteForceScanner not in scanners, \
+            names = [getattr(s, "__name__", "") for s in scanners]
+            assert "BruteForceScanner" not in names, \
                 f"BruteForceScanner must not be in the '{profile_name}' scan profile"
 
 

@@ -385,7 +385,7 @@ class WordPressDetector(BaseScanner):
                                     if clean_v:
                                         versions_candidates.append((clean_v, "rest_api", "medium"))
                     except Exception:
-                        pass
+                        logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
             # 9. wp-login.php accessibility
             login_resp = self._head(f"{base_url}/wp-login.php")

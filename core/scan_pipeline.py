@@ -13,7 +13,7 @@ from core.risk_engine import compute_risk_score
 from core.wordpress_version import (
     collect_detected_plugins,
     collect_detected_themes,
-    extract_wordpress_version,
+    normalize_wp_version_label,
     is_untracked_legacy_branch,
     is_version_less_than,
     latest_wordpress_release,
@@ -244,32 +244,72 @@ def add_core_maintenance_findings(all_findings: List[Finding], scan_id: str, wp_
     return all_findings
 
 
-def extract_scan_metadata(all_findings: List[Finding]) -> Tuple[bool, Optional[str], Optional[str]]:
-    wp_findings = [f for f in all_findings if (f.raw_data or {}).get("is_wordpress")]
-    is_wp = len(wp_findings) > 0
-    wp_version = extract_wordpress_version(all_findings) if is_wp else None
-    if is_wp and not wp_version:
-        wp_version = "Unknown"
-    elif not is_wp:
-        wp_version = "Not WordPress"
+_NO_VERSION_LABELS = ("none", "null", "unknown")
 
-    whois_info = None
+
+def _is_detector_finding(f: Finding) -> bool:
+    raw = f.raw_data or {}
+    return f.title == "WordPress CMS Detected" or (
+        raw.get("is_wordpress") is True and raw.get("wp_confidence") is not None
+    )
+
+
+def resolve_wordpress_metadata(all_findings: List[Finding]) -> dict:
+    """WordPress status of a scan, decided once for every runner.
+
+    WordPressDetector is authoritative: its version, source and confidence
+    travel together. Other findings only say *whether* the site is WordPress;
+    a plugin or theme version is never taken as the core version.
+    """
+    detector = next((f for f in all_findings if _is_detector_finding(f)), None)
+    if detector is not None:
+        raw = detector.raw_data or {}
+        value = str(raw.get("version") or "").strip()
+        version = None
+        if value and value.lower() not in _NO_VERSION_LABELS:
+            version = normalize_wp_version_label(value)
+        if version:
+            return {
+                "is_wordpress": True,
+                "version": version,
+                "source": raw.get("version_source"),
+                "confidence": raw.get("version_confidence"),
+            }
+        return {"is_wordpress": True, "version": "Unknown", "source": None, "confidence": None}
+
+    if any((f.raw_data or {}).get("is_wordpress") is True for f in all_findings):
+        return {"is_wordpress": True, "version": "Unknown", "source": None, "confidence": None}
+    return {"is_wordpress": False, "version": "Not WordPress", "source": None, "confidence": None}
+
+
+def apply_wordpress_metadata(scan: ScanResult, meta: dict) -> None:
+    """Write the same values to the wordpress_* and wp_* field families."""
+    scan.is_wordpress = scan.wordpress_detected = bool(meta["is_wordpress"])
+    scan.wp_version = scan.wordpress_version = meta["version"]
+    scan.wp_version_source = scan.wordpress_version_source = meta["source"]
+    scan.wp_version_confidence = scan.wordpress_version_confidence = meta["confidence"]
+
+
+def _whois_info(all_findings: List[Finding]):
     for f in all_findings:
         info = (f.raw_data or {}).get("whois_info")
         if info:
-            whois_info = info
-            break
+            return info
+    return None
 
-    return is_wp, wp_version, whois_info
+
+def extract_scan_metadata(all_findings: List[Finding]) -> Tuple[bool, Optional[str], Optional[str]]:
+    meta = resolve_wordpress_metadata(all_findings)
+    return meta["is_wordpress"], meta["version"], _whois_info(all_findings)
 
 
 def finalize_scan_findings(all_findings: List[Finding], scan: ScanResult) -> List[Finding]:
-    is_wp, wp_version, whois_info = extract_scan_metadata(all_findings)
-    scan.is_wordpress = is_wp
-    scan.wp_version = wp_version if wp_version else None
-    scan.whois_info = whois_info
+    meta = resolve_wordpress_metadata(all_findings)
+    apply_wordpress_metadata(scan, meta)
+    scan.whois_info = _whois_info(all_findings)
 
-    wp_for_intel = wp_version if is_wp and wp_version not in ("Unknown", "Not WordPress") else None
+    wp_version = meta["version"]
+    wp_for_intel = wp_version if meta["is_wordpress"] and wp_version not in ("Unknown", "Not WordPress") else None
     all_findings = apply_vulnerability_intelligence(all_findings, scan.id, wp_for_intel)
     all_findings = add_core_maintenance_findings(all_findings, scan.id, wp_for_intel)
     return all_findings

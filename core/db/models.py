@@ -77,7 +77,18 @@ class AssetModel(Base):
     tags: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False, index=True)
     business_unit_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
-    # Security posture summary (columns created by migration 006_sprint3_asset_monitoring)
+    # Monitoring state and security posture summary (columns created by
+    # migration 006_sprint3_asset_monitoring; mapped here so the ORM reads
+    # and writes them like the SQLite repository does).
+    wp_install_path: Mapped[Optional[str]] = mapped_column(Text, default="/", nullable=True)
+    monitoring_enabled: Mapped[Optional[int]] = mapped_column(Integer, default=0, nullable=True)
+    monitoring_paused_at: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_scan_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_scan_at: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_scan_status: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_successful_scan_at: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    consecutive_scan_failures: Mapped[Optional[int]] = mapped_column(Integer, default=0, nullable=True)
+    risk_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     wp_version: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     detected_themes: Mapped[Optional[str]] = mapped_column(Text, default="", nullable=True)
     detected_plugins: Mapped[Optional[str]] = mapped_column(Text, default="", nullable=True)

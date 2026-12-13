@@ -269,8 +269,11 @@ class TestPhase3PostgresCeleryHA(unittest.TestCase):
         )
         repository.create_scan_job(job)
 
-        resp = self.client.post(f"/scan-job/{job.id}/retry")
+        # The retry must only re-queue: no background scan (and no network).
+        with patch("app.start_async_scan") as mock_start:
+            resp = self.client.post(f"/scan-job/{job.id}/retry")
         self.assertEqual(resp.status_code, 302)
+        mock_start.assert_called_once()
 
         fresh_job = repository.get_scan_job(job.id, tenant_id=self.tenant_id)
         self.assertEqual(fresh_job.attempt, 2)

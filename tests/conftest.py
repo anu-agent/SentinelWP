@@ -17,6 +17,14 @@ def pytest_configure(config):
         "markers",
         "real_session_validation: do not auto-provision users for sessions written by tests",
     )
+    config.addinivalue_line(
+        "markers",
+        "allow_network: let the test open connections to non-loopback addresses",
+    )
+    config.addinivalue_line(
+        "markers",
+        "allow_background_scans: let start_async_scan run the scan in a real thread",
+    )
 
 
 def _postgres_configured() -> bool:
@@ -147,4 +155,78 @@ def _provision_session_users(request, monkeypatch):
         _ensure_session_user(snapshot)
 
     monkeypatch.setattr(FlaskClient, "session_transaction", session_transaction)
+    yield
+
+
+# ---------------------------------------------------------------------------
+# No real network traffic from the test suite
+# ---------------------------------------------------------------------------
+
+class NetworkAccessBlocked(RuntimeError):
+    pass
+
+
+def _is_loopback_target(address) -> bool:
+    import ipaddress
+
+    host = address[0] if isinstance(address, tuple) else address
+    if not isinstance(host, str):
+        return True  # AF_UNIX and friends
+    if host in ("localhost", ""):
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+@pytest.fixture(autouse=True)
+def _block_outbound_network(request, monkeypatch):
+    """Fail fast instead of scanning real hosts.
+
+    Connections to loopback (local test servers) are allowed; anything else
+    raises NetworkAccessBlocked unless the test is marked allow_network.
+    """
+    if request.node.get_closest_marker("allow_network"):
+        yield
+        return
+    import socket
+
+    original_connect = socket.socket.connect
+    original_connect_ex = socket.socket.connect_ex
+
+    def guarded_connect(sock, address):
+        if not _is_loopback_target(address):
+            raise NetworkAccessBlocked(f"test tried to connect to {address!r}")
+        return original_connect(sock, address)
+
+    def guarded_connect_ex(sock, address):
+        if not _is_loopback_target(address):
+            raise NetworkAccessBlocked(f"test tried to connect to {address!r}")
+        return original_connect_ex(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _no_background_scans(request, monkeypatch):
+    """Routes that queue a local async scan must not start a real background
+    thread: it would run after the test, writing to the shared test database
+    while later tests run. Tests that need execution call
+    scanners.async_runner._execute_async_scan directly."""
+    if request.node.get_closest_marker("allow_background_scans"):
+        yield
+        return
+    from concurrent.futures import Future
+
+    from scanners import async_runner
+
+    def _submit(fn, *args, **kwargs):
+        future = Future()
+        future.set_result(None)
+        return future
+
+    monkeypatch.setattr(async_runner._executor, "submit", _submit)
     yield

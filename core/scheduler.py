@@ -64,6 +64,13 @@ def _scheduler_loop():
         except Exception as e:
             logger.error("Unexpected error in scheduler loop: %s", e)
 
+        # Scans whose process died (restart, crash) would stay RUNNING forever.
+        try:
+            from core.scan_engine import recover_stale_local_scans
+            recover_stale_local_scans()
+        except Exception as e:
+            logger.warning("Stale scan recovery failed: %s", e)
+
         # Vulnerability Intelligence sync check
         try:
             from config import VULN_INTEL_ENABLED

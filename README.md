@@ -23,6 +23,26 @@ SentinelWP is an advanced enterprise security auditing platform designed to eval
 
 ---
 
+## Security & Accuracy Audit Remediation (December 2026)
+
+A full audit of architecture, scoring, scanners, vulnerability intelligence, security and persistence was followed by nine remediation steps (0–8). Each step ships regression tests (`tests/test_step0_*` … `tests/test_step8_*`) that fail on the previous code.
+
+| Area | What changed |
+|------|--------------|
+| **Authentication** | Removed a hard-coded login backdoor for `admin`. OIDC now validates `iss`/`aud`/`azp`/`exp`/`iat`/`nonce` (state and nonce are single-use), keys SSO users on issuer + subject and only maps users to existing, active tenants. Every request reloads the user from the database: disabled or deleted users, and sessions issued before a password change, are logged out. Password hashes are compared in constant time. |
+| **Platform vs tenant admin** | Whole-database export/import and tenant offboarding are restricted to admins of the platform tenant (`WSA_PLATFORM_TENANT_ID`). Viewers can no longer write through the API; risk acceptance only goes through its approval workflow; access requests are routed to the right tenant. |
+| **Network safety** | Target IPs are validated *at connect time* (no DNS-rebinding window); response bodies are streamed and capped at 10 MiB; trusted third-party calls verify TLS. |
+| **Vulnerability intelligence** | Correct version comparison (`1.0` = `1.0.0`, `v` prefixes, non-numeric versions), empty affected ranges reported as unverified, per-record dedup, stable finding fingerprints (no duplicates when the detected version changes), theme CVE matching, and an update finding for WordPress branches older than every tracked branch. |
+| **Passive mode & false positives** | The `passive` profile only reads the homepage (plus TLS/DNS/WHOIS/security.txt). Exposure, headers, WAF, enumeration and core checks now need real evidence (login form vs. dashboard, real `debug.log` lines, stock `readme.html` markers, WP 5.5+ login oracle, RSS display names ≠ usernames). WordPress installed in a sub-directory is scanned at its real root. |
+| **One scan engine** | `core/scan_engine.py` is shared by the synchronous, in-process async and Celery runners: same finding lifecycle (fingerprints, SLA, priority, reopen), asset posture, technology inventory, differential and notifications. Scans can no longer stay `RUNNING` forever (failures are recorded, stale local scans are recovered), cancellations are honoured between scanners, and `wordpress_*`/`wp_*` metadata always agree. New HIGH/CRITICAL findings are sent to enabled webhook/Slack/Teams integrations (`finding.created`). |
+| **Scoring** | INFO findings and scanner errors no longer raise the score; `compromise_indicator` (×1.5) and `rest_api` (×1.1) have category multipliers; the category breakdown adds up to the score; marking a finding `FALSE_POSITIVE` rescores its scan; a critical non-KEV finding can reach **P1** (score ≥ 65). |
+| **Persistence** | Re-saving a tenant, asset, schedule, discovery scope, business unit or service no longer deletes its child rows (`INSERT OR REPLACE` → UPSERT). PostgreSQL parity for user management, `get_scan` (with findings) and the asset monitoring columns. The Excel import is tenant-scoped; the operational reset keeps the audit log. |
+| **Debt** | Removed the dead `core/auth.py` and the disabled brute-force scanner; `full` is an explicit alias of `safe-active`; logout is a CSRF-protected `POST`; `/metrics` is restricted; silent `except Exception: pass` blocks now log at DEBUG; the test suite cannot reach the network or start background scans. |
+
+**Behaviour changes to be aware of:** scores and P1–P4 bands are recomputed with the rules above (scans that were inflated by INFO findings get lower scores); username-enumeration and open-registration findings are MEDIUM instead of HIGH; HSTS missing is MEDIUM; a `GET /logout` no longer logs out; `/metrics` answers only loopback/private addresses unless `WSA_METRICS_TOKEN` or `WSA_METRICS_PUBLIC` is set.
+
+---
+
 ## SentinelWP v4.1.0 Enterprise
 
 **Version 4.1.0** is the integrated enterprise release on the public GitHub repository ([release notes](docs/release/RELEASE_NOTES_v4.1.0.md), [CHANGELOG](CHANGELOG.md)).
@@ -303,6 +323,15 @@ python app.py
 
 - **Database**: SQLite (WAL) when `DATABASE_URL` is unset or points at a local file
 - **Scan execution**: Can use local backend or Celery depending on `SCAN_EXECUTION_BACKEND` and stack configuration
+- **Scan engine**: every backend runs scans through `core/scan_engine.py` (scanners → intelligence and score → finding lifecycle, asset posture, inventory, differential, notifications)
+
+**Running the tests:**
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+The suite blocks outbound network connections (loopback test servers are allowed) and does not start background scan threads; mark a test `allow_network` or `allow_background_scans` to opt out.
 
 ---
 
@@ -321,12 +350,24 @@ python app.py
 | `VULN_INTEL_RETENTION_MONTHS` | `24` | Retain vulnerability records published within N months |
 | `VULN_INTEL_STALE_AFTER_HOURS` | `48` | Display stale dataset warning if sync > N hours old |
 | `POPULAR_PLUGIN_MIN_ACTIVE_INSTALLS` | `100000` | Minimum active installs threshold for popularity view |
+| `WSA_PLATFORM_TENANT_ID` | `default-tenant` | Tenant whose admins are platform admins (whole-database export/import, tenant offboarding) |
+| `WSA_SECRET_KEY_FILE` | `data/.secret_key` | Where a generated per-install secret key is stored when `WSA_SECRET_KEY` is unset outside production |
+| `OIDC_EXPECTED_ISSUER` | *(OIDC issuer URL)* | Expected `iss` claim of ID tokens |
+| `OIDC_DEFAULT_TENANT_ID` | *(empty)* | Tenant for SSO users whose token carries no tenant claim; without it they are denied |
+| `WSA_SCANNER_TLS_VERIFY` | `false` | Verify the target's TLS certificate during scans (off so broken certificates can be reported) |
+| `WSA_SCANNER_USE_ENV_PROXY` | `false` | Let scanners honour `HTTP(S)_PROXY` environment variables |
+| `WSA_TEST_TARGET_ALLOWLIST` | *(empty)* | Non-production only: comma-separated private hosts/IPs that may be scanned (lab targets) |
+| `WSA_METRICS_TOKEN` | *(empty)* | When set, `/metrics` requires `Authorization: Bearer <token>` |
+| `WSA_METRICS_PUBLIC` | `false` | Serve `/metrics` to any address when no token is set (default: loopback and private networks only) |
 
 ---
 
 ## Recent Updates & Changelog (v5.0.0)
 
 See [CHANGELOG.md](CHANGELOG.md) for the authoritative release notes.
+
+### Unreleased — Security & accuracy audit remediation
+- See [Security & Accuracy Audit Remediation](#security--accuracy-audit-remediation-december-2026) above and the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
 
 ### v5.0.0 — Horizon Release (Composable Dashboard & Posture UX)
 - **Composable Posture Overview**: Customizable widget grid (`core/dashboard_widgets.py`) with user toggle preferences and optional executive widgets (SLA/KEV, grade distribution, portfolio coverage, authorization posture).
@@ -409,6 +450,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the authoritative release notes.
 
 SentinelWP is developed following safe security assessment practices:
 - No default credentials; mandatory initial administrator account creation.
+- No credential-guessing scanner of any kind; the `passive` profile issues no request beyond the homepage, TLS/DNS/WHOIS and `security.txt`.
 - No destructive exploitation techniques or target database modifications.
 - Automatic redaction of credentials and secrets detected in exposed configuration files (`content_redacted: True`).
 - Alignment with OWASP web application security testing guidelines.

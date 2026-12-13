@@ -19,6 +19,11 @@ TENANT = "tech-inv-tenant"
 @pytest.fixture(autouse=True)
 def _db():
     repository.init_db(force=True)
+    # Start from an empty tenant: deleting it cascades to its assets and
+    # technology observations (re-saving it no longer does).
+    conn = repository._get_conn()
+    conn.execute("DELETE FROM tenants WHERE id = ?", (TENANT,))
+    conn.commit()
     repository.save_tenant(Tenant(id=TENANT, name="Tech", slug="tech-inv"))
     asset = Asset(
         tenant_id=TENANT,

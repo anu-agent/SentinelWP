@@ -31,6 +31,7 @@ from core.evidence.store import EvidenceStore, sanitize_payload, compute_content
 from core.policy.engine import PolicyEngine, compute_policy_checksum
 from core.data_quality.evaluator import DataQualityEvaluator
 from core.integrations.siem import SIEMExporter, format_cef_event
+from tenant_reset import recreate_tenant
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,7 @@ def setup_test_db():
         "tenant-dq-1", "tenant-siem-1"
     ]
     for tid in test_tenants:
-        repository.save_tenant(Tenant(id=tid, name=tid, slug=tid))
+        recreate_tenant(Tenant(id=tid, name=tid, slug=tid))
     yield
 
 
