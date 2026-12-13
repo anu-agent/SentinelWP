@@ -9,8 +9,14 @@ import re
 from typing import Optional, Set
 
 from core.models import Severity
-from core.wordpress_version import is_version_less_than, normalize_wp_version_label
+from core.wordpress_version import normalize_wp_version_label
 from scanners.base import BaseScanner
+
+# Same range as the curated CVE-2026-87902 advisory (4.7 <= v <= 7.1.1).
+_CVE_2026_87902_RANGE = {
+    "from_version": "4.7", "from_inclusive": True,
+    "to_version": "7.1.1", "to_inclusive": True,
+}
 
 _ELEVATED_RCE_THEME_SLUGS = frozenset(
     {
@@ -24,11 +30,14 @@ _ELEVATED_RCE_THEME_SLUGS = frozenset(
 
 
 class CoreSecurityScanner(BaseScanner):
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
     def scan(self) -> list:
         # Prefer version resolved by WordPressDetector / orchestrator (avoids missing meta-only sites)
         wp_version = getattr(self, "wp_version", None)
         resp = self._get(self.target_url)
-        if not resp:
+        # A themed 4xx/5xx homepage still lists theme assets: only skip a missing response.
+        if resp is None:
             return self.findings
 
         body = resp.text or ""
@@ -38,7 +47,9 @@ class CoreSecurityScanner(BaseScanner):
             return self.findings
 
         wp_version = normalize_wp_version_label(wp_version) or wp_version
-        if not is_version_less_than(wp_version, "7.1.2"):
+        from core.vulnerability_intelligence.version_matcher import is_version_affected
+
+        if is_version_affected(wp_version, _CVE_2026_87902_RANGE).status != "affected":
             return self.findings
 
         themes = self._detect_theme_slugs(body)

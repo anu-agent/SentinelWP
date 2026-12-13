@@ -298,6 +298,10 @@ def _is_safe_target(url: str) -> bool:
 
 class BaseScanner(ABC):
     MAX_REDIRECTS = 5
+    # True for scanners that probe WordPress paths (wp-admin, wp-json, ...):
+    # the orchestrator then passes the detected install root, which may be a
+    # subdirectory of the target.
+    USES_WP_BASE_URL = False
 
     def __init__(self, target_url: str):
         self.target_url = target_url.rstrip("/")

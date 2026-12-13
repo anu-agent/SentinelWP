@@ -35,6 +35,11 @@ from scanners.php_artifact_scanner import PhpArtifactScanner
 # Scan Profiles — maps mode name to the scanners that should run
 # ---------------------------------------------------------------------------
 SCAN_PROFILES = {
+    # Passive contract: the homepage (over HTTPS and HTTP), TLS handshakes,
+    # the RFC 9116 security.txt locations, DNS/WHOIS lookups via third
+    # parties, nothing else. Scanners that can do more expose
+    # ENABLE_ACTIVE_PROBE / ENABLE_SUBDIR_PROBE, which only safe-active and
+    # full turn on.
     "passive": [
         WordPressDetector,
         CoreSecurityScanner,
@@ -125,6 +130,51 @@ import logging as _logging
 _orch_logger = _logging.getLogger("sentinelwp.orchestrator")
 
 
+def wordpress_base_url(prior_findings: list, target_url: str) -> str:
+    """Return the WordPress install root found by WordPressDetector.
+
+    When WordPress lives in a subdirectory (e.g. https://example.com/blog),
+    the detector records it as raw_data["base_url"]. Only a base URL that
+    sits under target_url is accepted, so a finding can never point
+    later scanners at another host.
+    """
+    root = target_url.rstrip("/")
+    for prior in prior_findings or []:
+        raw = getattr(prior, "raw_data", None) or {}
+        if not raw.get("is_wordpress"):
+            continue
+        base = str(raw.get("base_url") or "").rstrip("/")
+        if base and base != root and base.startswith(root + "/"):
+            return base
+    return root
+
+
+def prepare_scanner(scanner_cls, target_url: str, scan_mode: str, prior_findings: list):
+    """Build a scanner for one step of a scan (shared by every scan runner).
+
+    - active/subdirectory probes only for safe-active and full;
+    - scanners that probe WordPress paths (USES_WP_BASE_URL) start from the
+      install root the detector found, not the bare target;
+    - CoreSecurityScanner reuses the version the detector resolved.
+    """
+    url = target_url
+    if getattr(scanner_cls, "USES_WP_BASE_URL", False):
+        url = wordpress_base_url(prior_findings, target_url)
+    scanner = scanner_cls(url)
+    if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_ACTIVE_PROBE"):
+        scanner.ENABLE_ACTIVE_PROBE = True
+    if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_SUBDIR_PROBE"):
+        scanner.ENABLE_SUBDIR_PROBE = True
+    if getattr(scanner_cls, "__name__", "") == "CoreSecurityScanner":
+        for prior in prior_findings or []:
+            raw = prior.raw_data or {}
+            ver = raw.get("version")
+            if ver and raw.get("is_wordpress"):
+                scanner.wp_version = str(ver).strip()
+                break
+    return scanner
+
+
 def run_scan(
     target_url: str,
     initiated_by: str = "",
@@ -188,23 +238,7 @@ def run_scan(
     for scanner_cls in scanners_to_run:
         scanner = None
         try:
-            scanner = scanner_cls(target_url)
-            # DETECT-GAP-003 / DETECT-GAP-004: enable active probing only for
-            # safe-active and full modes, not for passive scans.
-            if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_ACTIVE_PROBE"):
-                scanner.ENABLE_ACTIVE_PROBE = True
-            # Sprint 3 PHASE 7: enable subdirectory probing only for safe-active+.
-            # Passive scans must not issue extra probes beyond the root GET.
-            if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_SUBDIR_PROBE"):
-                scanner.ENABLE_SUBDIR_PROBE = True
-            # Pass WP version resolved earlier in this scan to CoreSecurityScanner
-            if getattr(scanner_cls, "__name__", "") == "CoreSecurityScanner":
-                for prior in all_findings:
-                    raw = prior.raw_data or {}
-                    ver = raw.get("version")
-                    if ver and raw.get("is_wordpress"):
-                        scanner.wp_version = str(ver).strip()
-                        break
+            scanner = prepare_scanner(scanner_cls, target_url, scan_mode, all_findings)
             findings = scanner.scan()
             for f in findings:
                 f.scan_id = scan.id

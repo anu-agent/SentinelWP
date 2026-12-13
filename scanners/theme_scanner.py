@@ -27,6 +27,8 @@ DEFAULT_THEMES = [
 
 
 class ThemeScanner(BaseScanner):
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
     # DETECT-GAP-003: active probe is disabled in passive mode.
     # Set to True only when the orchestrator passes scan_mode='safe-active' or 'full'.
     ENABLE_ACTIVE_PROBE: bool = False
@@ -38,18 +40,29 @@ class ThemeScanner(BaseScanner):
         return self.findings
 
     def _detect_active_theme(self):
-        """Passive: detect active theme from page HTML source.
-        No additional HTTP requests beyond the homepage fetch.
+        """Detect themes referenced by the homepage HTML.
+
+        Passive: no request beyond the homepage; the version, if any, comes from
+        a ?ver= query string on the theme's assets (low confidence: it can be
+        the WordPress core version or a cache-buster).
+        Active profiles also read the theme's style.css header (high confidence).
         """
         resp = self._get(self.target_url)
-        if not resp:
+        # A themed 403/404/503 page still references the theme: only skip a missing response.
+        if resp is None:
             return
-        # Find all theme references in HTML
-        themes_found = set(re.findall(r"/wp-content/themes/([a-zA-Z0-9_-]+)/", resp.text))
-        for theme in themes_found:
-            version = self._get_theme_version(theme)
-            # EVI-GAP-002: expose version_confidence for consistency with plugin findings
+        body = resp.text or ""
+        themes_found = set(re.findall(r"/wp-content/themes/([a-zA-Z0-9_-]+)/", body))
+        for theme in sorted(themes_found):
+            version = self._get_theme_version(theme) if self.ENABLE_ACTIVE_PROBE else ""
             version_confidence = "high" if version else "none"
+            if not version:
+                ver_match = re.search(
+                    rf"/wp-content/themes/{re.escape(theme)}/[^\"'\s>]*[?&]ver=([\d.]+)", body
+                )
+                if ver_match:
+                    version = ver_match.group(1)
+                    version_confidence = "low"
             desc = f"Active theme detected from page source: {theme}"
             if version:
                 desc += f" (version {version}, confidence: {version_confidence})"
@@ -62,9 +75,10 @@ class ThemeScanner(BaseScanner):
                 remediation="Consider hiding theme paths with a security plugin.",
                 raw_data={
                     "theme": theme,
-                    "version": version,
+                    "slug": theme,
+                    "version": version or None,
                     "version_confidence": version_confidence,
-                    "method": "passive",
+                    "method": "passive" if not self.ENABLE_ACTIVE_PROBE else "page_source+style_css",
                 }
             )
 

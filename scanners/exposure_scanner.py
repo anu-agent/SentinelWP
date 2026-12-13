@@ -14,7 +14,28 @@ from scanners.base import BaseScanner
 from core.models import Severity
 
 
+# Markup rendered only by the logged-in wp-admin dashboard.
+_DASHBOARD_MARKERS = ('id="wpadminbar"', 'id="adminmenu"', "dashboard-widgets", 'id="wpbody-content"')
+# The login form (served at /wp-admin/ by some setups instead of a redirect).
+_LOGIN_FORM_MARKERS = ('id="loginform"', 'name="log"', "wp-login.php?action=lostpassword")
+# Stock core files: text that a themed 404 page would not contain.
+_CORE_FILE_MARKERS = {
+    "readme.html": ("Semantic Personal Publishing Platform", 'id="logo"'),
+    "license.txt": ("WordPress - Web publishing software",),
+}
+# PHP error_log entries ("[13-Dec-2026 10:00:00 UTC] PHP Warning: ...") or
+# WordPress database errors.
+_DEBUG_LOG_LINE = re.compile(
+    r"^\[\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2}:\d{2}[^\]]*\]\s+(?:PHP |WordPress database error)"
+    r"|PHP (?:Fatal error|Warning|Notice|Deprecated|Parse error):"
+    r"|WordPress database error ",
+    re.MULTILINE,
+)
+
+
 class ExposureScanner(BaseScanner):
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
     @staticmethod
     def _is_soft_404(resp) -> bool:
         """Delegate to shared soft-404 heuristics (enterprise FP control)."""
@@ -59,6 +80,23 @@ class ExposureScanner(BaseScanner):
                 )
                 return
         if resp.status_code == 200:
+            body = (resp.text or "").lower()
+            if any(m in body for m in _LOGIN_FORM_MARKERS):
+                # Login form served directly at /wp-admin/: authentication is enforced.
+                self._add_finding(
+                    category="exposure",
+                    title="wp-admin Publicly Accessible (Login Required)",
+                    description="The /wp-admin/ path is publicly reachable and shows the login form. "
+                                "Consider restricting access by IP or VPN.",
+                    severity=Severity.LOW,
+                    confidence=0.7,
+                    remediation="Restrict /wp-admin/ access via an IP allowlist, VPN requirement, or a WAF rule.",
+                )
+                return
+            # A 200 alone proves nothing (catch-all pages, non-WordPress sites):
+            # require markup that only the logged-in dashboard renders.
+            if not any(m in body for m in _DASHBOARD_MARKERS) or self._is_soft_404(resp):
+                return
             self._add_finding(
                 category="exposure",
                 title="wp-admin Dashboard Publicly Accessible",
@@ -196,12 +234,22 @@ class ExposureScanner(BaseScanner):
         if not resp or resp.status_code != 200 or self._is_soft_404(resp):
             return
 
-        text = resp.text
-        # Anti-false-positive: must not be an HTML page and must look like log entries
-        if "<!doctype" in text.lower() or "<html" in text.lower():
+        text = resp.text or ""
+        # Anti-false-positive: must not be an HTML page or a JSON catch-all,
+        # and must contain actual PHP / WordPress log entries.
+        lowered = text.lower()
+        if "<!doctype" in lowered or "<html" in lowered:
+            return
+        if "json" in (resp.headers.get("Content-Type") or "").lower():
             return
 
-        if len(text) > 50 and any(p in text for p in ("[", "PHP Fatal", "PHP Warning", "PHP Notice", "WordPress database error", "wp-content/")):
+        if _DEBUG_LOG_LINE.search(text):
+            size_bytes = len(resp.content)
+            if getattr(resp, "body_truncated", False):
+                try:
+                    size_bytes = int(resp.headers.get("Content-Length") or size_bytes)
+                except ValueError:
+                    pass
             self._add_finding(
                 category="exposure",
                 title="Debug Log Publicly Accessible",
@@ -212,7 +260,13 @@ class ExposureScanner(BaseScanner):
                 confidence=0.95,
                 remediation="Remove debug.log from the public directory. Set WP_DEBUG_LOG to a non-public path. "
                             "Block access via .htaccess: <Files debug.log> Order Deny,Allow Deny from all </Files>",
-                raw_data={"url": url, "size_bytes": len(resp.content), "content_redacted": True}
+                raw_data={
+                    "url": url,
+                    "size_bytes": size_bytes,
+                    "size_is_lower_bound": bool(getattr(resp, "body_truncated", False))
+                    and not resp.headers.get("Content-Length"),
+                    "content_redacted": True,
+                }
             )
 
     def _check_wp_config_backups(self):
@@ -327,8 +381,11 @@ class ExposureScanner(BaseScanner):
         for path in ["readme.html", "license.txt"]:
             url = f"{self.target_url}/{path}"
             resp = self._get(url)
-            if resp and resp.status_code == 200:
-                if "wordpress" in resp.text.lower():
+            if resp is not None and resp.status_code == 200 and not self._is_soft_404(resp):
+                # Themed catch-all pages often say "WordPress": require the
+                # text that only the stock core file contains.
+                body = resp.text or ""
+                if "wordpress" in body.lower() and any(marker in body for marker in _CORE_FILE_MARKERS[path]):
                     ver = None
                     ver_match = re.search(r"Version\s+([\d.]+)", resp.text)
                     if ver_match:

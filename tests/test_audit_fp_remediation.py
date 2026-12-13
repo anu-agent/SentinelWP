@@ -186,6 +186,7 @@ class TestFPRemediationVectors(unittest.TestCase):
 
     def test_v8_waf_no_contradiction(self):
         scanner = WAFScanner("https://example.com")
+        scanner.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
 
         def get(url, **kwargs):
             if "<script>" in url:

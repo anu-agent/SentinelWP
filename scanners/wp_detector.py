@@ -150,6 +150,9 @@ class WordPressDetector(BaseScanner):
     # In passive mode the scanner must not issue extra probes.
     # The orchestrator sets this to True for safe-active and full modes.
     ENABLE_SUBDIR_PROBE: bool = False
+    # Requests beyond the homepage (/wp-json/, /wp-login.php, /feed/,
+    # /readme.html) only in safe-active / full: set by the orchestrator.
+    ENABLE_ACTIVE_PROBE: bool = False
 
     def detect(self) -> WordPressDetectionResult:
         """Execute fingerprinting and return structured WordPressDetectionResult.
@@ -257,7 +260,9 @@ class WordPressDetector(BaseScanner):
 
         # --- Fetch homepage ---
         resp = self._get(probe_url)
-        if not resp:
+        # Only a missing response is fatal: a 403/404/503 homepage (WAF block,
+        # themed 404, maintenance page) can still carry WordPress markers.
+        if resp is None:
             return {"confidence": 0.0, "evidence": [], "version": version, "base_url": base_url, "signals": {}}
 
         # Follow canonical redirect location if response URL changed
@@ -360,56 +365,58 @@ class WordPressDetector(BaseScanner):
             signals_found["wp_cookie"] = True
             evidence.append("WordPress session cookie detected")
 
-        # 8. /wp-json/ namespace check
-        if signals_found.get("rest_api_link") or signals_found.get("wp_content") or signals_found.get("wp_includes"):
-            json_resp = self._get(f"{base_url}/wp-json/")
-            if json_resp and json_resp.status_code == 200:
-                try:
-                    data = json_resp.json()
-                    if isinstance(data, dict):
-                        if "namespaces" in data or "name" in data or "routes" in data:
-                            signals_found["wp_json_ns"] = True
-                            evidence.append("/wp-json/ returned a WordPress namespace")
-                        gm = data.get("generator")
-                        if gm and "wordpress" in str(gm).lower():
-                            ver_match = re.search(r'([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)', str(gm))
-                            if ver_match:
-                                clean_v = _clean_version(ver_match.group(1))
-                                if clean_v:
-                                    versions_candidates.append((clean_v, "rest_api", "medium"))
-                except Exception:
-                    pass
+        # Signals 8-11 need extra requests: active profiles only.
+        if self.ENABLE_ACTIVE_PROBE:
+            # 8. /wp-json/ namespace check
+            if signals_found.get("rest_api_link") or signals_found.get("wp_content") or signals_found.get("wp_includes"):
+                json_resp = self._get(f"{base_url}/wp-json/")
+                if json_resp and json_resp.status_code == 200:
+                    try:
+                        data = json_resp.json()
+                        if isinstance(data, dict):
+                            if "namespaces" in data or "name" in data or "routes" in data:
+                                signals_found["wp_json_ns"] = True
+                                evidence.append("/wp-json/ returned a WordPress namespace")
+                            gm = data.get("generator")
+                            if gm and "wordpress" in str(gm).lower():
+                                ver_match = re.search(r'([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)', str(gm))
+                                if ver_match:
+                                    clean_v = _clean_version(ver_match.group(1))
+                                    if clean_v:
+                                        versions_candidates.append((clean_v, "rest_api", "medium"))
+                    except Exception:
+                        pass
 
-        # 9. wp-login.php accessibility
-        login_resp = self._head(f"{base_url}/wp-login.php")
-        if login_resp and login_resp.status_code == 200:
-            signals_found["wp_login"] = True
-            evidence.append("wp-login.php is accessible (HTTP 200)")
+            # 9. wp-login.php accessibility
+            login_resp = self._head(f"{base_url}/wp-login.php")
+            if login_resp and login_resp.status_code == 200:
+                signals_found["wp_login"] = True
+                evidence.append("wp-login.php is accessible (HTTP 200)")
 
-        # 10. RSS feed generator
-        feed_resp = self._get(f"{base_url}/feed/")
-        if feed_resp and feed_resp.status_code == 200:
-            feed_text = feed_resp.text or ""
-            if "wordpress" in feed_text.lower():
-                signals_found["rss_generator"] = True
-                evidence.append("RSS feed contains WordPress generator reference")
-                ver_match = re.search(r'<generator>\s*https?://wordpress\.org/\?v=([^\s<]+)\s*</generator>', feed_text, re.IGNORECASE)
-                if not ver_match:
-                    ver_match = re.search(r'generator>https?://wordpress\.org/\?v=([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)<', feed_text, re.IGNORECASE)
-                if ver_match:
-                    clean_v = _clean_version(ver_match.group(1))
-                    if clean_v:
-                        versions_candidates.append((clean_v, "rss_feed", "high"))
+            # 10. RSS feed generator
+            feed_resp = self._get(f"{base_url}/feed/")
+            if feed_resp and feed_resp.status_code == 200:
+                feed_text = feed_resp.text or ""
+                if "wordpress" in feed_text.lower():
+                    signals_found["rss_generator"] = True
+                    evidence.append("RSS feed contains WordPress generator reference")
+                    ver_match = re.search(r'<generator>\s*https?://wordpress\.org/\?v=([^\s<]+)\s*</generator>', feed_text, re.IGNORECASE)
+                    if not ver_match:
+                        ver_match = re.search(r'generator>https?://wordpress\.org/\?v=([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)<', feed_text, re.IGNORECASE)
+                    if ver_match:
+                        clean_v = _clean_version(ver_match.group(1))
+                        if clean_v:
+                            versions_candidates.append((clean_v, "rss_feed", "high"))
 
-        # 11. readme.html version
-        if signals_found.get("wp_content") or signals_found.get("meta_generator") or signals_found.get("wp_includes"):
-            readme_resp = self._get(f"{base_url}/readme.html")
-            if readme_resp and readme_resp.status_code == 200 and "wordpress" in (readme_resp.text or "").lower():
-                ver_match = re.search(r'(?:<br\s*/?>\s*)?Version\s+([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)', readme_resp.text, re.IGNORECASE)
-                if ver_match:
-                    clean_v = _clean_version(ver_match.group(1))
-                    if clean_v:
-                        versions_candidates.append((clean_v, "readme_html", "medium"))
+            # 11. readme.html version
+            if signals_found.get("wp_content") or signals_found.get("meta_generator") or signals_found.get("wp_includes"):
+                readme_resp = self._get(f"{base_url}/readme.html")
+                if readme_resp and readme_resp.status_code == 200 and "wordpress" in (readme_resp.text or "").lower():
+                    ver_match = re.search(r'(?:<br\s*/?>\s*)?Version\s+([\d.]+(?:-[a-zA-Z0-9.]+)?|\d+)', readme_resp.text, re.IGNORECASE)
+                    if ver_match:
+                        clean_v = _clean_version(ver_match.group(1))
+                        if clean_v:
+                            versions_candidates.append((clean_v, "readme_html", "medium"))
 
         # --- Compute aggregate confidence ---
         total_confidence = 0.0

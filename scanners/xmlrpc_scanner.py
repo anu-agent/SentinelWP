@@ -18,6 +18,8 @@ DANGEROUS_METHODS = [
 
 
 class XMLRPCScanner(BaseScanner):
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
     def scan(self) -> list:
         self._enumerate_methods()
         return self.findings

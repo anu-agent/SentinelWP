@@ -11,20 +11,25 @@ from core.models import Severity
 
 
 class CookieSecurityScanner(BaseScanner):
+    # Fetching /wp-login.php is a request beyond the homepage: safe-active / full only.
+    ENABLE_ACTIVE_PROBE: bool = False
+
     def scan(self) -> list:
         # 1. Make GET request to self.target_url
         resp_root = self._get(self.target_url)
 
-        # 2. Make GET request to self.target_url + '/wp-login.php'
-        login_url = f"{self.target_url}/wp-login.php"
-        resp_login = self._get(login_url)
+        # 2. Make GET request to self.target_url + '/wp-login.php' (active profiles only)
+        resp_login = None
+        if self.ENABLE_ACTIVE_PROBE:
+            resp_login = self._get(f"{self.target_url}/wp-login.php")
 
         all_cookies: List[dict] = []
 
-        if resp_root:
+        # Error responses can set cookies too: only a missing response is skipped.
+        if resp_root is not None:
             all_cookies.extend(self._extract_cookies(resp_root))
 
-        if resp_login:
+        if resp_login is not None:
             all_cookies.extend(self._extract_cookies(resp_login))
 
         # Deduplicate and aggregate cookie security flags by (name, domain, path)

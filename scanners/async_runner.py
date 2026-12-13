@@ -9,7 +9,7 @@ from typing import Dict, Any, Optional
 from core.models import ScanResult, ScanStatus
 from core import repository
 from scanners.base import BaseScanner
-from scanners.orchestrator import SCAN_PROFILES
+from scanners.orchestrator import SCAN_PROFILES, prepare_scanner
 
 logger = logging.getLogger("sentinelwp.async_runner")
 
@@ -80,19 +80,7 @@ def _execute_async_scan(scan_id: str, target_url: str, initiated_by: str, scan_m
         _update_progress(scan_id, f"Running {step_name}", idx, total_steps, status="running")
         scanner = None
         try:
-            scanner = scanner_cls(target_url)
-            # Match orchestrator: active probes only for safe-active / full.
-            if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_ACTIVE_PROBE"):
-                scanner.ENABLE_ACTIVE_PROBE = True
-            if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_SUBDIR_PROBE"):
-                scanner.ENABLE_SUBDIR_PROBE = True
-            if getattr(scanner_cls, "__name__", "") == "CoreSecurityScanner":
-                for prior in all_findings:
-                    raw = prior.raw_data or {}
-                    ver = raw.get("version")
-                    if ver and raw.get("is_wordpress"):
-                        scanner.wp_version = str(ver).strip()
-                        break
+            scanner = prepare_scanner(scanner_cls, target_url, scan_mode, all_findings)
             findings = scanner.scan()
             for f in findings:
                 f.scan_id = scan_id

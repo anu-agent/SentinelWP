@@ -77,6 +77,7 @@ def test_plugin_scanner_respects_global_403_canary_with_real_response(monkeypatc
 
 def test_waf_scanner_detects_active_403_blocking_with_real_response(monkeypatch):
     scanner = WAFScanner("https://example.com")
+    scanner.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
 
     def fake_get(url, **kwargs):
         if "<script>" in url:

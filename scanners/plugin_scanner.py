@@ -27,6 +27,8 @@ _ACTIVE_PROBE_PLUGINS = list(set(EXTENDED_PLUGINS + [
 
 
 class PluginScanner(BaseScanner):
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
     # Flag to control whether active probing runs (set by orchestrator via scan mode)
     ENABLE_ACTIVE_PROBE = True
 

@@ -12,8 +12,11 @@ from core.models import Finding, ScanResult, ScanStatus, Severity
 from core.risk_engine import compute_risk_score
 from core.wordpress_version import (
     collect_detected_plugins,
+    collect_detected_themes,
     extract_wordpress_version,
+    is_untracked_legacy_branch,
     is_version_less_than,
+    latest_wordpress_release,
     recommended_security_release,
 )
 
@@ -54,7 +57,7 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
             if cve_id:
                 existing_cves.add(cve_id)
 
-    detected_plugins = collect_detected_plugins(all_findings)
+    detected_plugins = collect_detected_plugins(all_findings) + collect_detected_themes(all_findings)
 
     try:
         from core.vulnerability_intelligence.service import match_scan_findings
@@ -83,7 +86,7 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
             if kev_any:
                 title += " [Includes CISA KEV]"
             desc = (
-                f"Plugin/component '{slug}' could not be matched reliably (version or affected range unknown). "
+                f"Component '{slug}' could not be matched reliably (version or affected range unknown). "
                 f"{len(cve_list)} historical CVE record(s) exist for this component"
                 + (f" (examples: {', '.join(sample_cves)})" if sample_cves else "")
                 + ". These are informational until the installed version is confirmed."
@@ -178,10 +181,41 @@ def apply_vulnerability_intelligence(all_findings: List[Finding], scan_id: str, 
     return all_findings
 
 
+def _add_legacy_branch_finding(all_findings: List[Finding], scan_id: str, wp_version: str) -> List[Finding]:
+    latest = latest_wordpress_release()
+    all_findings.append(
+        Finding(
+            scan_id=scan_id,
+            category="configuration",
+            title=f"WordPress Core Branch Outdated ({wp_version} → {latest})",
+            description=(
+                f"Detected WordPress {wp_version}, on a branch older than every branch "
+                f"SentinelWP tracks for security releases. Old branches may no longer receive "
+                f"security fixes; the current release is {latest}."
+            ),
+            severity=Severity.MEDIUM,
+            confidence=0.9,
+            remediation=f"Upgrade WordPress to the current release ({latest}).",
+            reference="https://wordpress.org/news/category/releases/",
+            raw_data={
+                "detected_version": wp_version,
+                "recommended_version": latest,
+                "legacy_branch": True,
+                # Same identity as the per-branch update finding: one lifecycle item.
+                "vulnerability_id": "wordpress-core-security-update",
+                "location": "core:wordpress",
+            },
+        )
+    )
+    return all_findings
+
+
 def add_core_maintenance_findings(all_findings: List[Finding], scan_id: str, wp_version: Optional[str]) -> List[Finding]:
     if not wp_version:
         return all_findings
     latest = recommended_security_release(wp_version)
+    if not latest and is_untracked_legacy_branch(wp_version):
+        return _add_legacy_branch_finding(all_findings, scan_id, wp_version)
     if not latest or not is_version_less_than(wp_version, latest):
         return all_findings
 

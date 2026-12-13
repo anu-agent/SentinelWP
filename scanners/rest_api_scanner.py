@@ -13,6 +13,8 @@ class RESTAPIScanner(BaseScanner):
     Audits /wp-json/, /wp-json/wp/v2/, /wp-json/wp/v2/users,
     /wp-json/wp/v2/posts, and /wp-json/wp/v2/pages.
     """
+    # Probes WordPress paths: runs against the install root (subdirectory aware).
+    USES_WP_BASE_URL = True
 
     def scan(self) -> list:
         self._check_root_endpoint()

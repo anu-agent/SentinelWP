@@ -42,7 +42,29 @@ WAF_SIGNATURES = {
 }
 
 
+# Bodies of WAF / bot-protection challenge pages (often served with 403/429/503).
+_CHALLENGE_MARKERS = (
+    "cf-chl", "challenge-platform", "attention required", "just a moment",
+    "captcha", "sucuri website firewall", "access denied", "request blocked",
+    "incapsula incident", "wordfence",
+)
+
+
+def _is_block_response(resp) -> bool:
+    if resp is None:
+        return False
+    if resp.status_code in (403, 406, 429, 501):
+        return True
+    if resp.status_code == 503:
+        body = (getattr(resp, "text", "") or "")[:20000].lower()
+        return any(marker in body for marker in _CHALLENGE_MARKERS)
+    return False
+
+
 class WAFScanner(BaseScanner):
+    # The XSS test request is an active probe: safe-active / full only.
+    ENABLE_ACTIVE_PROBE: bool = False
+
     def scan(self) -> list:
         self._detect_waf()
         return self.findings
@@ -73,12 +95,17 @@ class WAFScanner(BaseScanner):
             if detected:
                 detected_wafs.append(waf_name)
 
+        # A challenge page on the homepage itself means something is filtering traffic.
+        if not detected_wafs and _is_block_response(resp):
+            detected_wafs.append("unknown-challenge")
+
         # Active probe before finalizing "No WAF" (avoids contradictory findings)
         actively_blocking = False
-        test_url = self.target_url + "/?s=<script>alert(1)</script>"
-        blocked_resp = self._get(test_url)
-        if blocked_resp is not None and blocked_resp.status_code in (403, 406, 501):
-            actively_blocking = True
+        blocked_resp = None
+        if self.ENABLE_ACTIVE_PROBE:
+            test_url = self.target_url + "/?s=<script>alert(1)</script>"
+            blocked_resp = self._get(test_url)
+            actively_blocking = _is_block_response(blocked_resp)
 
         if detected_wafs:
             self._add_finding(
@@ -92,13 +119,17 @@ class WAFScanner(BaseScanner):
                 raw_data={"wafs": detected_wafs}
             )
         elif not actively_blocking:
+            passive_only = not self.ENABLE_ACTIVE_PROBE
             self._add_finding(
                 category="configuration",
                 title="No WAF Detected",
                 description="No Web Application Firewall was detected. "
-                            "The application may be directly exposed to attacks.",
+                            "The application may be directly exposed to attacks."
+                            + (" (Passive check: headers and cookies only; a WAF that does not "
+                               "identify itself may still be present.)" if passive_only else ""),
                 severity=Severity.MEDIUM,
-                confidence=0.6,
+                # Without the blocking test this is only an absence of signatures.
+                confidence=0.4 if passive_only else 0.6,
                 remediation="Consider deploying a WAF (Cloudflare, Sucuri, AWS WAF, or ModSecurity).",
                 raw_data={"wafs": []}
             )

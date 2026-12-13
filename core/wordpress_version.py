@@ -76,6 +76,30 @@ def recommended_security_release(version: str) -> Optional[str]:
     return WORDPRESS_LATEST_BY_BRANCH.get(key)
 
 
+def latest_wordpress_release() -> str:
+    """Newest release across the tracked branches."""
+    return max(
+        WORDPRESS_LATEST_BY_BRANCH.values(),
+        key=lambda v: version_tuple(v) or (0,),
+    )
+
+
+def is_untracked_legacy_branch(version: str) -> bool:
+    """True for a branch older than every branch SentinelWP tracks (e.g. 5.9).
+
+    Those branches get no curated security release, so the generic
+    "update on this branch" check alone would stay silent.
+    """
+    key = branch_key(version)
+    if not key or key in WORDPRESS_LATEST_BY_BRANCH:
+        return False
+    oldest = min(
+        WORDPRESS_LATEST_BY_BRANCH,
+        key=lambda b: version_tuple(b) or (0,),
+    )
+    return is_version_less_than(version, oldest)
+
+
 def extract_wordpress_version(findings: Sequence) -> Optional[str]:
     """
     Prefer version from WordPress detector findings, not plugin/theme assets.
@@ -153,3 +177,29 @@ def collect_detected_plugins(findings: Sequence) -> List[dict]:
             },
         )
     return finalize_component_detections(merged)
+
+
+def collect_detected_themes(findings: Sequence) -> List[dict]:
+    """Themes reported by ThemeScanner, shaped for match_scan_findings."""
+    merged: Dict[str, dict] = {}
+    for f in findings:
+        if getattr(f, "category", "") != "information_disclosure":
+            continue
+        raw = getattr(f, "raw_data", None) or {}
+        slug = raw.get("theme")
+        if not slug:
+            continue
+        merge_component_detection(
+            merged,
+            slug,
+            {
+                "slug": slug,
+                "version": raw.get("version"),
+                "version_confidence": raw.get("version_confidence"),
+                "source": raw.get("method"),
+            },
+        )
+    themes = finalize_component_detections(merged)
+    for theme in themes:
+        theme["component_type"] = "theme"
+    return themes

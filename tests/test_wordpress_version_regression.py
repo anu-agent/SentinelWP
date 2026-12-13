@@ -182,6 +182,7 @@ class TestWordPressDetectorDirect(unittest.TestCase):
     def test_rss_feed_fallback(self):
         """Core version detected via /feed/ generator tag."""
         detector = WordPressDetector("https://wp.example.com")
+        detector.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
 
         home_resp = MagicMock()
         home_resp.text = '<html><head><link rel="alternate" type="application/rss+xml" href="https://wp.example.com/feed/" /></head><body><img src="/wp-content/uploads/x.png"/></body></html>'
@@ -217,6 +218,7 @@ class TestWordPressDetectorDirect(unittest.TestCase):
     def test_readme_html_fallback(self):
         """Core version detected via /readme.html."""
         detector = WordPressDetector("https://wp.example.com")
+        detector.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
 
         home_resp = MagicMock()
         home_resp.text = '<html><head><link rel="https://api.w.org/" href="https://wp.example.com/wp-json/"/></head><body><img src="/wp-content/uploads/x.png"/></body></html>'
@@ -272,6 +274,7 @@ class TestWordPressDetectorDirect(unittest.TestCase):
         When multiple candidate versions are detected from distinct sources, the highest precedence wins.
         """
         detector = WordPressDetector("https://wp.example.com")
+        detector.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
         mock_home = MagicMock()
         mock_home.url = "https://wp.example.com/"
         mock_home.cookies = []

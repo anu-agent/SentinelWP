@@ -852,6 +852,7 @@ class TestThemeScannerVersionConfidence:
         from scanners.theme_scanner import ThemeScanner
 
         scanner = ThemeScanner("https://example.com")
+        scanner.ENABLE_ACTIVE_PROBE = True  # exercises the active-profile probe
         html = '<link rel="stylesheet" href="/wp-content/themes/twentytwentyfour/style.css">'
 
         with patch.object(scanner, "_get", return_value=_make_response(200, html)), \

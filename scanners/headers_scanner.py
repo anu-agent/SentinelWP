@@ -13,7 +13,7 @@ from core.models import Severity
 
 EXPECTED_HEADERS = {
     "Strict-Transport-Security": {
-        "severity": Severity.HIGH,
+        "severity": Severity.MEDIUM,
         "description": "HSTS header missing. Browser may allow HTTP connections, enabling MITM attacks.",
         "remediation": "Add header: Strict-Transport-Security: max-age=31536000; includeSubDomains; preload"
     },
@@ -105,8 +105,16 @@ class HeadersScanner(BaseScanner):
 
         # Check missing security headers (reported as hardening recommendations)
         has_csp = "content-security-policy" in headers
+        final_url = (getattr(resp, "url", None) or self.target_url).lower()
+        served_over_https = final_url.startswith("https://")
+        # A 4xx/5xx page (WAF challenge, maintenance, error) is often served by
+        # a CDN or error handler with different headers from the real site.
+        error_page = resp.status_code >= 400
         for header, info in EXPECTED_HEADERS.items():
             if header.lower() in headers:
+                continue
+            # HSTS has no effect on plain-HTTP responses (no HTTPS is reported separately).
+            if header == "Strict-Transport-Security" and not served_over_https:
                 continue
             # X-XSS-Protection is deprecated when CSP is present (OWASP/MDN)
             if header == "X-XSS-Protection" and has_csp:
@@ -118,9 +126,11 @@ class HeadersScanner(BaseScanner):
                 category="headers",
                 title=f"Missing Security Header: {header}",
                 description=info["description"]
-                            + " (Note: this is a general hardening recommendation, not a WordPress-specific vulnerability.)",
+                            + " (Note: this is a general hardening recommendation, not a WordPress-specific vulnerability.)"
+                            + (f" Evaluated on an HTTP {resp.status_code} response; the site's normal pages may differ."
+                               if error_page else ""),
                 severity=severity,
-                confidence=0.9,
+                confidence=0.4 if error_page else 0.9,
                 remediation=info["remediation"],
                 raw_data={"header": header, "present": False}
             )
