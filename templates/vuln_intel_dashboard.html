@@ -7,8 +7,8 @@
         <p>Global vulnerability feeds, CISA KEV exploit telemetry, and automated reassessment status.</p>
     </div>
     {% if session.get('role') == 'admin' %}
-    <div style="display:flex; gap:10px;">
-        <form method="POST" action="/vuln-intel/sync" style="margin: 0;">
+    <div class="s-3efc987">
+        <form class="s-1169661" method="POST" action="/vuln-intel/sync">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-primary btn-sm">Sync Feeds Now</button>
         </form>
@@ -35,44 +35,44 @@
 </div>
 
 {% if is_stale %}
-<div style="background: rgba(245, 158, 11, 0.1); border: 1px solid var(--warning); color: var(--warning); padding: 12px 16px; border-radius: var(--radius); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
+<div class="s-20760f9">
     <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
     <strong>Warning:</strong> Vulnerability intelligence database is stale. Run a manual sync or verify Celery worker connectivity.
 </div>
 {% endif %}
 
 <!-- Exploitability Scope Notice: Clearly distinguishing Catalog vs Monitored -->
-<div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-    <div style="font-size:13px; color:var(--text-secondary);">
-        <strong style="color:var(--text-primary);">Data Scope Classification:</strong>
-        <span style="margin-left:8px; display:inline-flex; align-items:center; gap:6px;"><span class="badge badge-critical">CISA KEV</span> In-the-Wild Exploits</span>
-        <span style="margin-left:12px; display:inline-flex; align-items:center; gap:6px;"><span class="badge badge-warning">Observed</span> Active on Your Assets</span>
-        <span style="margin-left:12px; display:inline-flex; align-items:center; gap:6px;"><span class="badge badge-info">Catalog</span> Intelligence Only</span>
+<div class="s-61b7adf">
+    <div class="s-ead6fb9">
+        <strong class="s-3c6f5e4">Data Scope Classification:</strong>
+        <span class="s-7d26275"><span class="badge badge-critical">CISA KEV</span> In-the-Wild Exploits</span>
+        <span class="s-f51c5ca"><span class="badge badge-warning">Observed</span> Active on Your Assets</span>
+        <span class="s-f51c5ca"><span class="badge badge-info">Catalog</span> Intelligence Only</span>
     </div>
-    <a href="{{ url_for('findings_list') }}" style="font-size:12px; font-weight:600;">View Active Asset Exposures &rarr;</a>
+    <a class="s-eb5cb58" href="{{ url_for('findings_list') }}">View Active Asset Exposures &rarr;</a>
 </div>
 
 {% if active_tab == 'database' %}
 <!-- TAB 2: CVE DATABASE SEARCH (CONSOLIDATING VULN_INTEL_LIST.HTML) -->
-<div class="card" style="margin-bottom:20px; padding:16px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius);">
-    <form method="GET" action="{{ url_for('vuln_intel_dashboard') }}" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+<div class="card s-b38646f">
+    <form class="s-8319ee9" method="GET" action="{{ url_for('vuln_intel_dashboard') }}">
         <input type="hidden" name="tab" value="database"/>
-        <div style="flex:2; min-width:220px;">
-            <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Search CVE / Keyword / Plugin</label>
-            <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="e.g. CVE-2024-, elementor, sql injection..." style="width:100%; padding:8px 12px; font-size:13px;">
+        <div class="s-471dcf6">
+            <label class="s-7258e7c">Search CVE / Keyword / Plugin</label>
+            <input class="s-0137246" type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="e.g. CVE-2024-, elementor, sql injection...">
         </div>
-        <div style="flex:1; min-width:140px;">
-            <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Software Type</label>
-            <select name="software_type" style="width:100%; padding:8px 12px; font-size:13px;">
+        <div class="s-aae0403">
+            <label class="s-7258e7c">Software Type</label>
+            <select class="s-0137246" name="software_type">
                 <option value="">All Types</option>
                 <option value="plugin" {% if request.args.get('software_type') == 'plugin' %}selected{% endif %}>Plugin</option>
                 <option value="theme" {% if request.args.get('software_type') == 'theme' %}selected{% endif %}>Theme</option>
                 <option value="core" {% if request.args.get('software_type') == 'core' %}selected{% endif %}>WordPress Core</option>
             </select>
         </div>
-        <div style="display:flex; gap:8px;">
-            <button type="submit" class="btn btn-secondary btn-sm" style="height:35px; align-self:flex-end;">Search</button>
-            <a href="{{ url_for('vuln_intel_dashboard', tab='database') }}" class="btn btn-secondary btn-sm" style="height:35px; align-self:flex-end;">Reset</a>
+        <div class="s-a76d597">
+            <button type="submit" class="btn btn-secondary btn-sm s-a8b481c">Search</button>
+            <a href="{{ url_for('vuln_intel_dashboard', tab='database') }}" class="btn btn-secondary btn-sm s-a8b481c">Reset</a>
         </div>
     </form>
 </div>
@@ -92,7 +92,7 @@
     <tbody>
         {% for v in vulnerabilities %}
         <tr>
-            <td style="font-family:monospace; font-weight:600;"><a href="https://nvd.nist.gov/vuln/detail/{{ v.cve_id }}" target="_blank" rel="noopener">{{ v.cve_id }}</a></td>
+            <td class="s-cbcb074"><a href="https://nvd.nist.gov/vuln/detail/{{ v.cve_id }}" target="_blank" rel="noopener">{{ v.cve_id }}</a></td>
             <td>{{ v.title or 'WordPress Advisory' }}</td>
             <td><span class="badge badge-info">{{ v.software_type }}</span></td>
             <td><strong>{{ v.cvss_score or '-' }}</strong></td>
@@ -100,7 +100,7 @@
                 {% if v.is_cisa_kev %}
                 <span class="badge badge-critical">CISA KEV EXPLOIT</span>
                 {% else %}
-                <span style="color:var(--text-muted); font-size:12px;">No</span>
+                <span class="s-2bb5163">No</span>
                 {% endif %}
             </td>
         </tr>
@@ -109,26 +109,26 @@
 </table>
 </div>
 {% else %}
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:30px; text-align:center;">
-    <p style="color:var(--text-muted);">No advisories matched your search query. Search across 38,000+ cached WordPress vulnerabilities.</p>
+<div class="s-30eedb6">
+    <p class="s-5872de2">No advisories matched your search query. Search across 38,000+ cached WordPress vulnerabilities.</p>
 </div>
 {% endif %}
 
 {% elif active_tab == 'reassessment' %}
 <!-- TAB 3: REASSESSMENT OUTBOX QUEUE -->
-<div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom:24px;">
+<div class="stats-grid s-7137c3b">
     <div class="stat-card">
         <div class="label">Pending Reassessments</div>
         <div class="value">{{ outbox_pending }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Reassessment Strategy</div>
-        <div class="value" style="font-size:16px;">Differential Automated Rescan</div>
+        <div class="value s-1444c6e">Differential Automated Rescan</div>
     </div>
 </div>
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
-    <h3 style="font-size:16px; font-weight:600; margin-bottom:12px;">Integration Outbox Telemetry</h3>
-    <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">
+<div class="s-151eca7">
+    <h3 class="s-f42fe48">Integration Outbox Telemetry</h3>
+    <p class="s-1b7191f">
         When new critical CVEs or CISA KEV entries are ingested from external feeds, SentinelWP automatically queries the asset inventory to identify matching installed plugins, themes, and WordPress core versions. Reassessment events are enqueued in the outbox and processed with bounded retry crash recovery.
     </p>
 </div>
@@ -158,50 +158,50 @@
     </div>
     <div class="stat-card">
         <div class="label">CISA KEV Catalog Entries</div>
-        <div class="value" style="color: var(--critical);">{{ stats.kev_count }}</div>
-        <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Asset matches: {{ stats.asset_kev_matches | default(0) }}</div>
+        <div class="value s-d4f3aba">{{ stats.kev_count }}</div>
+        <div class="s-627512f">Asset matches: {{ stats.asset_kev_matches | default(0) }}</div>
     </div>
 </div>
 
-<div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 24px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+<div class="s-c47be2f">
+    <div class="s-5bd613a">
         <div>
-            <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">Synchronization Status</h3>
-            <p style="font-size: 14px; color: var(--text-muted);">
+            <h3 class="s-5f73ae8">Synchronization Status</h3>
+            <p class="s-56a0f81">
                 Last Sync: <strong>{% if sync_state and sync_state.last_success_at %}{{ sync_state.last_success_at }}{% else %}Never{% endif %}</strong><br>
-                Status: <span style="text-transform: capitalize;">{% if sync_state %}{{ sync_state.status }}{% else %}Unknown{% endif %}</span>
+                Status: <span class="s-6fedee3">{% if sync_state %}{{ sync_state.status }}{% else %}Unknown{% endif %}</span>
             </p>
         </div>
-        <div style="display: flex; gap: 12px; align-items: center;">
+        <div class="s-022dbad">
             <a href="{{ url_for('vuln_intel_dashboard', tab='database') }}" class="btn btn-secondary btn-sm">Explore Database</a>
         </div>
     </div>
 </div>
 
 {% if session.get('role') == 'admin' %}
-<div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px;">
-    <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">Feed API Credentials</h3>
-    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">
+<div class="s-124b8e7">
+    <h3 class="s-5f73ae8">Feed API Credentials</h3>
+    <p class="s-2924613">
         Configure external vulnerability intelligence API keys below.
     </p>
 
     <form method="POST" action="/vuln-intel/api-keys">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px;">
+        <div class="s-ad4976d">
             <div>
-                <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">
+                <label class="s-ad41c51">
                     Wordfence Intelligence v3 API Key
                 </label>
-                <input type="password" name="wordfence_api_key" value="{{ wf_key }}" placeholder="Enter Wordfence API Key" style="width: 100%; padding: 8px 12px; font-size: 13px;">
+                <input class="s-0137246" type="password" name="wordfence_api_key" value="{{ wf_key }}" placeholder="Enter Wordfence API Key">
             </div>
             <div>
-                <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">
+                <label class="s-ad41c51">
                     NVD API Key (Optional)
                 </label>
-                <input type="password" name="nvd_api_key" value="{{ nvd_key }}" placeholder="Enter NVD API Key" style="width: 100%; padding: 8px 12px; font-size: 13px;">
+                <input class="s-0137246" type="password" name="nvd_api_key" value="{{ nvd_key }}" placeholder="Enter NVD API Key">
             </div>
         </div>
-        <div style="display: flex; justify-content: flex-end;">
+        <div class="s-b5c9733">
             <button type="submit" class="btn btn-primary btn-sm">Save API Keys</button>
         </div>
     </form>

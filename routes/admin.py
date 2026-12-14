@@ -12,7 +12,7 @@ from core.auth import verify_password, hash_password
 from core.authorization import login_required, admin_required, platform_admin_required
 from core.integrations import ticketing
 from core.integrations.http import IntegrationError
-from reports.generator import generate_full_db_excel_export, import_full_db_excel
+from reports.generator import import_full_db_excel
 from core.update_checker import check_for_updates
 from routes.common import (
     _audit_ticketing,

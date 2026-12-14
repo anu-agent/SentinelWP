@@ -1,20 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Overview - SentinelWP Enterprise{% endblock %}
+{# Overview-only styles (sentinel.css, .page-dashboard) apply only to this branch, as the former page stylesheet did. #}
+{% block body_class %}{% if active_tab not in ('portfolio', 'reports') %} page-dashboard{% endif %}{% endblock %}
 {% block content %}
 <div class="workspace-header">
     <div>
         <h2>Security Operations Overview</h2>
         <p>Unified security posture, portfolio governance, and executive reporting.</p>
     </div>
-    <div style="display:flex; gap:10px;">
-        <a href="{{ url_for('executive_report_export', format='pdf') }}" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:6px;">
+    <div class="s-3efc987">
+        <a href="{{ url_for('executive_report_export', format='pdf') }}" class="btn btn-secondary btn-sm s-9152757">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             Export Executive Report (PDF)
         </a>
-        <a href="{{ url_for('executive_report_view') }}" target="_blank" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:6px;">
+        <a href="{{ url_for('executive_report_view') }}" target="_blank" class="btn btn-secondary btn-sm s-9152757">
             Preview
         </a>
-        <a href="{{ url_for('scan_history') }}" class="btn btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:6px;">
+        <a href="{{ url_for('scan_history') }}" class="btn btn-primary btn-sm s-9152757">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
             Launch Scan
         </a>
@@ -41,88 +43,88 @@
 {% if active_tab == 'portfolio' %}
 <!-- TAB 2: BUSINESS UNITS & GOVERNANCE -->
 {% if business_units %}
-<div style="margin-bottom:20px; display:flex; align-items:center; gap:12px; background:var(--bg-card); padding:12px 16px; border-radius:var(--radius); border:1px solid var(--border); flex-wrap:wrap;">
-    <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">Business Unit Filter:</span>
-    <a href="{{ url_for('dashboard', tab='portfolio') }}" style="font-size:12px; padding:4px 10px; border-radius:4px; {% if not selected_bu_id %}background:var(--accent); color:#fff;{% else %}background:var(--bg-secondary); color:var(--text-secondary);{% endif %}">
+<div class="s-882eca2">
+    <span class="s-bd39ad0">Business Unit Filter:</span>
+    <a class="s-e3e5f4d {% if not selected_bu_id %}s-9881221{% else %}s-cfdd214{% endif %}" href="{{ url_for('dashboard', tab='portfolio') }}">
         All Portfolio
     </a>
     {% for bu in business_units %}
-    <a href="{{ url_for('dashboard', tab='portfolio', business_unit_id=bu.id) }}" style="font-size:12px; padding:4px 10px; border-radius:4px; {% if selected_bu_id == bu.id %}background:var(--accent); color:#fff;{% else %}background:var(--bg-secondary); color:var(--text-secondary);{% endif %}">
+    <a class="s-e3e5f4d {% if selected_bu_id == bu.id %}s-9881221{% else %}s-cfdd214{% endif %}" href="{{ url_for('dashboard', tab='portfolio', business_unit_id=bu.id) }}">
         {{ bu.name }} ({{ bu.code }})
     </a>
     {% endfor %}
 </div>
 {% endif %}
 
-<div class="stats-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); margin-bottom:24px;">
+<div class="stats-grid s-5e41448">
     <div class="stat-card">
         <div class="label">Total Assets</div>
         <div class="value">{{ metrics.assets | default(0) }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Verified Ownership</div>
-        <div class="value" style="color:var(--success);">{{ metrics.verified_assets | default(0) }} <span style="font-size:14px; font-weight:normal; color:var(--text-muted);">({{ metrics.verification_coverage_pct | default(0) }}%)</span></div>
+        <div class="value s-5a45298">{{ metrics.verified_assets | default(0) }} <span class="s-1d5e25c">({{ metrics.verification_coverage_pct | default(0) }}%)</span></div>
     </div>
     <div class="stat-card">
         <div class="label">Internet Facing</div>
-        <div class="value" style="color:var(--warning);">{{ metrics.internet_facing_assets | default(0) }}</div>
+        <div class="value s-52df2b0">{{ metrics.internet_facing_assets | default(0) }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Critical Assets</div>
-        <div class="value" style="color:var(--critical);">{{ metrics.critical_assets | default(0) }}</div>
+        <div class="value s-d4f3aba">{{ metrics.critical_assets | default(0) }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Open P1 / KEV</div>
-        <div class="value" style="color:var(--danger);">{{ metrics.open_p1 | default(0) }} / {{ metrics.open_kev | default(0) }}</div>
+        <div class="value s-497726e">{{ metrics.open_p1 | default(0) }} / {{ metrics.open_kev | default(0) }}</div>
     </div>
     <div class="stat-card">
         <div class="label">SLA Breaches</div>
-        <div class="value" style="color:var(--danger);">{{ metrics.sla_breaches | default(0) }}</div>
+        <div class="value s-497726e">{{ metrics.sla_breaches | default(0) }}</div>
     </div>
 </div>
 
-<div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px;">
-    <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
-        <h3 style="font-size:16px; font-weight:600; margin-bottom:16px; color:var(--text-primary);">Ownership &amp; Governance Coverage</h3>
-        <div style="display:flex; flex-direction:column; gap:14px;">
+<div class="s-f10f5a6">
+    <div class="s-151eca7">
+        <h3 class="s-e99d71f">Ownership &amp; Governance Coverage</h3>
+        <div class="s-c7da915">
             <div>
-                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
-                    <span style="color:var(--text-secondary);">Business Owner Assigned</span>
-                    <span style="font-weight:600;">{{ metrics.business_owner_coverage_pct | default(0) }}%</span>
+                <div class="s-70b3b44">
+                    <span class="s-ce14cb2">Business Owner Assigned</span>
+                    <span class="s-eed0f8f">{{ metrics.business_owner_coverage_pct | default(0) }}%</span>
                 </div>
-                <div style="width:100%; height:6px; background:var(--bg-secondary); border-radius:3px; overflow:hidden;">
-                    <div style="width:{{ metrics.business_owner_coverage_pct | default(0) }}%; height:100%; background:var(--accent);"></div>
+                <div class="s-f34bc61">
+                    <div class="s-d4a0cb9 w-pct-{{ (metrics.business_owner_coverage_pct | default(0))|pct }}"></div>
                 </div>
             </div>
             <div>
-                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
-                    <span style="color:var(--text-secondary);">Technical Owner Assigned</span>
-                    <span style="font-weight:600;">{{ metrics.technical_owner_coverage_pct | default(0) }}%</span>
+                <div class="s-70b3b44">
+                    <span class="s-ce14cb2">Technical Owner Assigned</span>
+                    <span class="s-eed0f8f">{{ metrics.technical_owner_coverage_pct | default(0) }}%</span>
                 </div>
-                <div style="width:100%; height:6px; background:var(--bg-secondary); border-radius:3px; overflow:hidden;">
-                    <div style="width:{{ metrics.technical_owner_coverage_pct | default(0) }}%; height:100%; background:var(--info);"></div>
+                <div class="s-f34bc61">
+                    <div class="s-5c17c78 w-pct-{{ (metrics.technical_owner_coverage_pct | default(0))|pct }}"></div>
                 </div>
             </div>
             <div>
-                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
-                    <span style="color:var(--text-secondary);">Mapped to Business Unit</span>
-                    <span style="font-weight:600;">{{ metrics.bu_assignment_coverage_pct | default(0) }}%</span>
+                <div class="s-70b3b44">
+                    <span class="s-ce14cb2">Mapped to Business Unit</span>
+                    <span class="s-eed0f8f">{{ metrics.bu_assignment_coverage_pct | default(0) }}%</span>
                 </div>
-                <div style="width:100%; height:6px; background:var(--bg-secondary); border-radius:3px; overflow:hidden;">
-                    <div style="width:{{ metrics.bu_assignment_coverage_pct | default(0) }}%; height:100%; background:var(--success);"></div>
+                <div class="s-f34bc61">
+                    <div class="s-43ad9f6 w-pct-{{ (metrics.bu_assignment_coverage_pct | default(0))|pct }}"></div>
                 </div>
             </div>
         </div>
     </div>
 
-    <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
-        <h3 style="font-size:16px; font-weight:600; margin-bottom:16px; color:var(--text-primary);">Organizational Units</h3>
+    <div class="s-151eca7">
+        <h3 class="s-e99d71f">Organizational Units</h3>
         {% if business_units %}
-        <ul style="list-style:none; display:flex; flex-direction:column; gap:10px; font-size:13px;">
+        <ul class="s-919ca70">
             {% for bu in business_units %}
-            <li style="display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--border);">
+            <li class="s-5aea266">
                 <div>
-                    <strong>{{ bu.name }}</strong> <span style="font-size:11px; color:var(--text-muted); font-family:monospace;">({{ bu.code }})</span>
+                    <strong>{{ bu.name }}</strong> <span class="s-7f887e3">({{ bu.code }})</span>
                 </div>
                 <span class="badge {% if bu.criticality == 'critical' %}badge-critical{% elif bu.criticality == 'high' %}badge-high{% else %}badge-info{% endif %}">
                     {{ bu.criticality }}
@@ -131,18 +133,18 @@
             {% endfor %}
         </ul>
         {% else %}
-        <p style="font-size:13px; color:var(--text-muted);">No Business Units defined yet.</p>
+        <p class="s-58b17f4">No Business Units defined yet.</p>
         {% endif %}
     </div>
 </div>
 
 {% elif active_tab == 'reports' %}
 <!-- TAB 3: EXECUTIVE SUMMARY & REPORTS -->
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:24px;">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+<div class="s-c47be2f">
+    <div class="s-f328037">
         <div>
-            <h3 style="font-size:18px; font-weight:700; color:var(--text-primary); margin-bottom:6px;">Executive Exposure Portfolio Summary</h3>
-            <p style="font-size:13px; color:var(--text-muted);">High-level board-safe overview of corporate exposure, verified coverage, critical vulnerabilities, and SLA compliance.</p>
+            <h3 class="s-ef52070">Executive Exposure Portfolio Summary</h3>
+            <p class="s-58b17f4">High-level board-safe overview of corporate exposure, verified coverage, critical vulnerabilities, and SLA compliance.</p>
         </div>
         <a href="{{ url_for('executive_report_export', format='pdf') }}" class="btn btn-primary btn-sm">
             Download PDF
@@ -152,37 +154,37 @@
         </a>
     </div>
 
-    <p style="font-size:14px; line-height:1.6; color:var(--text-secondary); margin-bottom:20px;">
+    <p class="s-7600bfa">
         SentinelWP continuously governs the corporate attack surface across <strong>{{ metrics.assets | default(0) }}</strong> known WordPress assets
         with <strong>{{ metrics.open_findings | default(0) }}</strong> open findings (<strong>{{ metrics.open_critical | default(0) }}</strong> critical).
         Currently, <strong>{{ metrics.verified_assets | default(0) }}</strong> assets (<strong>{{ metrics.verification_coverage_pct | default(0) }}%</strong>) have verified domain ownership, while <strong>{{ metrics.internet_facing_assets | default(0) }}</strong> assets are identified as internet-facing.
         Completed scans in this workspace: <strong>{{ completed | default(0) }}</strong> / <strong>{{ total | default(0) }}</strong>.
     </p>
 
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:16px;">
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Open Findings</div>
-            <div style="font-size:24px; font-weight:700; color:var(--text-primary); margin-top:4px;">{{ metrics.open_findings | default(0) }}</div>
+    <div class="s-4b37a6c">
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">Open Findings</div>
+            <div class="s-01f20e5">{{ metrics.open_findings | default(0) }}</div>
         </div>
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Critical Severity</div>
-            <div style="font-size:24px; font-weight:700; color:var(--critical); margin-top:4px;">{{ metrics.open_critical | default(0) }}</div>
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">Critical Severity</div>
+            <div class="s-db7c125">{{ metrics.open_critical | default(0) }}</div>
         </div>
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Confirmed High/P1 Exposure</div>
-            <div style="font-size:24px; font-weight:700; color:var(--danger); margin-top:4px;">{{ metrics.open_p1 | default(0) }}</div>
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">Confirmed High/P1 Exposure</div>
+            <div class="s-a0e99d0">{{ metrics.open_p1 | default(0) }}</div>
         </div>
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Active CISA KEV Exposures</div>
-            <div style="font-size:24px; font-weight:700; color:var(--critical); margin-top:4px;">{{ metrics.open_kev | default(0) }}</div>
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">Active CISA KEV Exposures</div>
+            <div class="s-db7c125">{{ metrics.open_kev | default(0) }}</div>
         </div>
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">SLA Compliance Breaches</div>
-            <div style="font-size:24px; font-weight:700; color:var(--warning); margin-top:4px;">{{ metrics.sla_breaches | default(0) }}</div>
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">SLA Compliance Breaches</div>
+            <div class="s-9ee4dd4">{{ metrics.sla_breaches | default(0) }}</div>
         </div>
-        <div style="padding:16px; background:var(--bg-secondary); border-radius:var(--radius); border:1px solid var(--border);">
-            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Accepted Risk Exceptions</div>
-            <div style="font-size:24px; font-weight:700; color:var(--info); margin-top:4px;">{{ metrics.risk_accepted | default(0) }}</div>
+        <div class="s-f32cbcc">
+            <div class="s-bb48d57">Accepted Risk Exceptions</div>
+            <div class="s-422952b">{{ metrics.risk_accepted | default(0) }}</div>
         </div>
     </div>
 </div>
@@ -190,164 +192,44 @@
 {% else %}
 <!-- TAB 1: POSTURE OVERVIEW (DEFAULT) -->
 {% set open_total = (severity_counts.critical|default(0)) + (severity_counts.high|default(0)) + (severity_counts.medium|default(0)) + (severity_counts.low|default(0)) + (severity_counts.info|default(0)) %}
-<div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
-    <button type="button" id="swp-widget-customize-btn" class="btn btn-secondary btn-sm" data-action="dashboard-customize" aria-controls="swp-widget-customizer" style="display:inline-flex; align-items:center; gap:6px;">
+<div class="s-34c0efe">
+    <button type="button" id="swp-widget-customize-btn" class="btn btn-secondary btn-sm s-9152757" data-action="dashboard-customize" aria-controls="swp-widget-customizer">
         <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h7"/></svg>
         Customize Widgets
     </button>
 </div>
-<div id="swp-widget-customizer" hidden style="background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px;">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+<div class="s-099bd7d" id="swp-widget-customizer" hidden>
+    <div class="s-2375a0d">
         <div>
-            <h3 style="margin:0; font-size:15px; color:var(--text-primary);">Dashboard Widgets</h3>
-            <p style="margin:4px 0 0; font-size:12px; color:var(--text-muted);">Toggle cards for this browser. Defaults stay on; optional widgets can be enabled anytime.</p>
+            <h3 class="s-16e1b9c">Dashboard Widgets</h3>
+            <p class="s-bdb5bf2">Toggle cards for this browser. Defaults stay on; optional widgets can be enabled anytime.</p>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div class="s-a76d597">
             <button type="button" class="btn btn-secondary btn-sm" data-action="dashboard-reset-widgets">Reset defaults</button>
             <button type="button" class="btn btn-primary btn-sm" data-action="dashboard-customize">Done</button>
         </div>
     </div>
-    <div id="swp-widget-customizer-list" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;"></div>
+    <div class="s-fd9739e" id="swp-widget-customizer-list"></div>
 </div>
-<style>
-.swp-kpi-row { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; margin-bottom:20px; }
-.swp-kpi {
-  position:relative; overflow:hidden;
-  background: var(--bg-card);
-  border:1px solid var(--border); border-radius:12px; padding:18px 18px 16px;
-  transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
-}
-.swp-kpi::before {
-  content:""; position:absolute; inset:0 auto 0 0; width:3px;
-  background: var(--kpi-accent, var(--accent));
-}
-.swp-kpi:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: var(--shadow); }
-.swp-kpi .label { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; }
-.swp-kpi .value { font-size:28px; font-weight:700; color:var(--text-primary); font-variant-numeric: tabular-nums; line-height:1; }
-.swp-kpi .hint { margin-top:8px; font-size:12px; color:var(--text-secondary); }
-.swp-analytics {
-  display:grid; grid-template-columns: 1.05fr 1.35fr 1fr; gap:16px; margin-bottom:22px;
-}
-.swp-panel {
-  background: var(--bg-card);
-  border:1px solid var(--border); border-radius:14px; padding:18px 18px 14px;
-  position:relative; overflow:hidden;
-}
-html[data-theme="dark"] .swp-panel::after {
-  content:""; position:absolute; top:-40px; right:-30px; width:120px; height:120px;
-  background: radial-gradient(circle, rgba(59,130,246,0.12), transparent 70%);
-  pointer-events:none;
-}
-.swp-panel-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; }
-.swp-panel-head h3 { margin:0; font-size:14px; font-weight:650; color:var(--text-primary); letter-spacing:.01em; }
-.swp-panel-head p { margin:4px 0 0; font-size:12px; color:var(--text-muted); }
-.swp-chip {
-  font-size:11px; padding:4px 8px; border-radius:999px; white-space:nowrap;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent); border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-}
-.swp-chart-box { position:relative; height:230px; }
-.swp-donut-center {
-  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  pointer-events:none; text-align:center; padding-right:78px;
-}
-.swp-donut-center .n { font-size:26px; font-weight:700; color:var(--text-primary); line-height:1; font-variant-numeric:tabular-nums; }
-.swp-donut-center .t { font-size:11px; color:var(--text-muted); margin-top:4px; letter-spacing:.06em; text-transform:uppercase; }
-.swp-monitor {
-  background: var(--bg-card);
-  border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:24px;
-}
-.swp-monitor-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
-.swp-monitor-head h3 { margin:0; font-size:16px; font-weight:650; color:var(--text-primary); }
-.swp-monitor-head span { font-size:12px; color:var(--text-muted); }
-.swp-monitor-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
-a.swp-mcard {
-  display:block; text-decoration:none; color:inherit;
-  background: var(--bg-secondary); border:1px solid var(--border); border-radius:12px;
-  padding:14px 14px 12px; transition: border-color .18s ease, background .18s ease, transform .18s ease;
-}
-a.swp-mcard:hover { border-color: var(--accent); background: var(--bg-hover); transform: translateY(-1px); color:inherit; }
-a.swp-mcard .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-a.swp-mcard .ico {
-  width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center;
-  background: var(--bg-hover); color:var(--text-secondary);
-}
-a.swp-mcard .go { font-size:11px; color:var(--text-muted); opacity:0; transition:opacity .18s; }
-a.swp-mcard:hover .go { opacity:1; color:var(--accent); }
-a.swp-mcard .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); }
-a.swp-mcard .val { margin-top:6px; font-size:24px; font-weight:700; color:var(--text-primary); font-variant-numeric:tabular-nums; line-height:1; }
-.swp-trend-wrap { margin-top:14px; border-top:1px solid var(--border); padding-top:14px; }
-.swp-trend-wrap .swp-chart-box { height:120px; }
-html[data-theme="light"] .swp-kpi,
-html[data-theme="light"] .swp-panel,
-html[data-theme="light"] .swp-monitor {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-html[data-theme="light"] a.swp-mcard {
-  background: #f8fafc;
-}
-.swp-widget[hidden] { display:none !important; }
-.swp-optional-row {
-  display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin-bottom:22px;
-}
-.swp-asset-list { display:flex; flex-direction:column; gap:10px; min-height:200px; }
-.swp-asset-row {
-  display:grid; grid-template-columns:28px 1fr auto; gap:10px; align-items:center;
-  padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--bg-secondary);
-  text-decoration:none; color:inherit; transition: border-color .15s, transform .15s;
-}
-.swp-asset-row:hover { border-color:var(--accent); transform:translateY(-1px); color:inherit; }
-.swp-asset-row img.swp-favicon {
-  width:22px; height:22px; border-radius:5px; object-fit:contain; background:var(--bg-hover);
-  border:1px solid var(--border);
-}
-.swp-asset-row .meta { min-width:0; }
-.swp-asset-row .name { font-size:13px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.swp-asset-row .sub { font-size:11px; color:var(--text-muted); margin-top:2px; }
-.swp-asset-row .score { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; min-width:36px; text-align:right; }
-.swp-asset-bar { height:6px; border-radius:999px; background:var(--bg-hover); margin-top:6px; overflow:hidden; }
-.swp-asset-bar > span { display:block; height:100%; border-radius:inherit; }
-.swp-favicon-inline {
-  width:16px; height:16px; border-radius:3px; object-fit:contain; vertical-align:middle;
-  margin-right:6px; background:var(--bg-hover); border:1px solid var(--border);
-}
-.swp-cov-row { margin-bottom:12px; }
-.swp-cov-row .top { display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px; color:var(--text-secondary); }
-.swp-cov-track { height:7px; background:var(--bg-hover); border-radius:999px; overflow:hidden; }
-.swp-cov-track > span { display:block; height:100%; background:var(--accent); border-radius:inherit; }
-@media (max-width: 1100px) {
-  .swp-kpi-row, .swp-analytics { grid-template-columns:1fr 1fr; }
-}
-@media (max-width: 720px) {
-  .swp-kpi-row, .swp-analytics, .swp-optional-row { grid-template-columns:1fr; }
-  .swp-donut-center { padding-right:0; }
-  .swp-monitor-grid { grid-template-columns:repeat(2, 1fr); }
-  .workspace-header { flex-direction:column; align-items:flex-start !important; gap:12px; }
-  .workspace-header > div:last-child { width:100%; flex-wrap:wrap; }
-}
-@media (max-width: 420px) {
-  .swp-monitor-grid { grid-template-columns:1fr; }
-}
-</style>
 
 <div class="swp-widget" data-widget-id="kpi_strip">
 <div class="swp-kpi-row">
-    <div class="swp-kpi" style="--kpi-accent:var(--accent);">
+    <div class="swp-kpi s-273ac9a">
         <div class="label">Total Scans</div>
         <div class="value">{{ total }}</div>
         <div class="hint">Workspace scan history</div>
     </div>
-    <div class="swp-kpi" style="--kpi-accent:var(--success);">
+    <div class="swp-kpi s-7a77594">
         <div class="label">Completed</div>
-        <div class="value" style="color:var(--success)">{{ completed }}</div>
+        <div class="value s-5a45298">{{ completed }}</div>
         <div class="hint">{% if total %}{{ ((completed / total) * 100) | round(0) }}% completion rate{% else %}No scans yet{% endif %}</div>
     </div>
-    <div class="swp-kpi" style="--kpi-accent:{% if avg_score >= 70 %}var(--danger){% elif avg_score >= 40 %}var(--warning){% else %}var(--info){% endif %};">
+    <div class="swp-kpi {% if avg_score >= 70 %}s-27ebdfb{% elif avg_score >= 40 %}s-31d7364{% else %}s-fca2f03{% endif %}">
         <div class="label">Avg Risk Score</div>
         <div class="value">{{ avg_score }}</div>
         <div class="hint">Lower is healthier (0–100)</div>
     </div>
-    <div class="swp-kpi" style="--kpi-accent:var(--critical);">
+    <div class="swp-kpi s-1385900">
         <div class="label">Open Findings</div>
         <div class="value">{{ open_total }}</div>
         <div class="hint">{{ severity_counts.critical|default(0) }} critical · {{ severity_counts.high|default(0) }} high</div>
@@ -387,21 +269,21 @@ html[data-theme="light"] a.swp-mcard {
                 {% if site.asset_id %}
                 <img class="swp-favicon" src="{{ url_for('asset_favicon', asset_id=site.asset_id) }}" alt="" loading="lazy" width="22" height="22" data-hide-on-error>
                 {% else %}
-                <span class="swp-favicon" style="display:inline-block;width:22px;height:22px;border-radius:5px;background:var(--bg-hover);"></span>
+                <span class="swp-favicon s-a0a60ba"></span>
                 {% endif %}
                 <div class="meta">
                     <div class="name">{{ site.name }}</div>
                     <div class="sub">Grade {{ site.grade or 'N/A' }}</div>
-                    <div class="swp-asset-bar"><span style="width:{{ [site.score, 100]|min }}%; background:{% if site.score >= 70 %}var(--danger){% elif site.score >= 40 %}var(--warning){% else %}var(--info){% endif %};"></span></div>
+                    <div class="swp-asset-bar"><span class="{% if site.score >= 70 %}s-047b234{% elif site.score >= 40 %}s-15dd949{% else %}s-e80400c{% endif %} w-pct-{{ ([site.score, 100]|min)|pct }}"></span></div>
                 </div>
-                <div class="score" style="color:{% if site.score >= 70 %}var(--danger){% elif site.score >= 40 %}var(--warning){% else %}var(--info){% endif %};">{{ site.score|round(0)|int }}</div>
+                <div class="score {% if site.score >= 70 %}s-497726e{% elif site.score >= 40 %}s-52df2b0{% else %}s-7c7ba87{% endif %}">{{ site.score|round(0)|int }}</div>
             </a>
             {% endfor %}
             {% else %}
-            <p style="font-size:13px; color:var(--text-muted); padding:24px 8px; text-align:center;">No scored assets yet.</p>
+            <p class="s-927aa6a">No scored assets yet.</p>
             {% endif %}
         </div>
-        <div class="swp-chart-box" style="height:120px; margin-top:12px;"{% if top_vulnerable_sites %} hidden{% endif %}>
+        <div class="swp-chart-box s-175a5f9"{% if top_vulnerable_sites %} hidden{% endif %}>
             <canvas id="topSitesBarChart" aria-label="Top vulnerable assets chart"></canvas>
         </div>
     </div>
@@ -429,18 +311,18 @@ html[data-theme="light"] a.swp-mcard {
             </div>
             <span class="swp-chip">Optional</span>
         </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-            <a href="{{ url_for('findings_list', tab='sla', sla_status='BREACHED') }}" style="text-decoration:none; padding:14px; border-radius:10px; border:1px solid var(--border); background:var(--bg-secondary);">
-                <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">SLA Breaches</div>
-                <div style="font-size:26px; font-weight:700; color:var(--danger); margin-top:6px;">{{ metrics.sla_breaches | default(0) }}</div>
+        <div class="s-8aed95a">
+            <a class="s-edc9d56" href="{{ url_for('findings_list', tab='sla', sla_status='BREACHED') }}">
+                <div class="s-801d7f6">SLA Breaches</div>
+                <div class="s-c6bcfe9">{{ metrics.sla_breaches | default(0) }}</div>
             </a>
-            <a href="{{ url_for('findings_list', kev='1') }}" style="text-decoration:none; padding:14px; border-radius:10px; border:1px solid var(--border); background:var(--bg-secondary);">
-                <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">CISA KEV</div>
-                <div style="font-size:26px; font-weight:700; color:var(--critical); margin-top:6px;">{{ metrics.open_kev | default(0) }}</div>
+            <a class="s-edc9d56" href="{{ url_for('findings_list', kev='1') }}">
+                <div class="s-801d7f6">CISA KEV</div>
+                <div class="s-c482b95">{{ metrics.open_kev | default(0) }}</div>
             </a>
-            <a href="{{ url_for('findings_list', priority_band='P1') }}" style="text-decoration:none; padding:14px; border-radius:10px; border:1px solid var(--border); background:var(--bg-secondary); grid-column:1 / -1;">
-                <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Open P1</div>
-                <div style="font-size:26px; font-weight:700; color:var(--warning); margin-top:6px;">{{ metrics.open_p1 | default(0) }}</div>
+            <a class="s-c2ba9e1" href="{{ url_for('findings_list', priority_band='P1') }}">
+                <div class="s-801d7f6">Open P1</div>
+                <div class="s-ba37a13">{{ metrics.open_p1 | default(0) }}</div>
             </a>
         </div>
     </div>
@@ -452,7 +334,7 @@ html[data-theme="light"] a.swp-mcard {
             </div>
             <span class="swp-chip">Optional</span>
         </div>
-        <div class="swp-chart-box" style="height:200px;">
+        <div class="swp-chart-box s-f889cd2">
             <canvas id="gradeMixChart" aria-label="Grade distribution chart"></canvas>
         </div>
     </div>
@@ -466,19 +348,19 @@ html[data-theme="light"] a.swp-mcard {
         </div>
         <div class="swp-cov-row">
             <div class="top"><span>Verified ownership</span><strong>{{ metrics.verification_coverage_pct | default(0) }}%</strong></div>
-            <div class="swp-cov-track"><span style="width:{{ metrics.verification_coverage_pct | default(0) }}%;"></span></div>
+            <div class="swp-cov-track"><span class="w-pct-{{ (metrics.verification_coverage_pct | default(0))|pct }}"></span></div>
         </div>
         <div class="swp-cov-row">
             <div class="top"><span>Business owner</span><strong>{{ metrics.business_owner_coverage_pct | default(0) }}%</strong></div>
-            <div class="swp-cov-track"><span style="width:{{ metrics.business_owner_coverage_pct | default(0) }}%; background:var(--info);"></span></div>
+            <div class="swp-cov-track"><span class="s-e80400c w-pct-{{ (metrics.business_owner_coverage_pct | default(0))|pct }}"></span></div>
         </div>
         <div class="swp-cov-row">
             <div class="top"><span>Technical owner</span><strong>{{ metrics.technical_owner_coverage_pct | default(0) }}%</strong></div>
-            <div class="swp-cov-track"><span style="width:{{ metrics.technical_owner_coverage_pct | default(0) }}%; background:var(--success);"></span></div>
+            <div class="swp-cov-track"><span class="s-1f8d1eb w-pct-{{ (metrics.technical_owner_coverage_pct | default(0))|pct }}"></span></div>
         </div>
         <div class="swp-cov-row">
             <div class="top"><span>Business unit mapped</span><strong>{{ metrics.bu_assignment_coverage_pct | default(0) }}%</strong></div>
-            <div class="swp-cov-track"><span style="width:{{ metrics.bu_assignment_coverage_pct | default(0) }}%; background:var(--warning);"></span></div>
+            <div class="swp-cov-track"><span class="s-15dd949 w-pct-{{ (metrics.bu_assignment_coverage_pct | default(0))|pct }}"></span></div>
         </div>
     </div>
     <div class="swp-panel swp-widget" data-widget-id="auth_posture" hidden>
@@ -489,22 +371,22 @@ html[data-theme="light"] a.swp-mcard {
             </div>
             <span class="swp-chip">Optional</span>
         </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-            <div style="padding:12px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border);">
-                <div style="font-size:11px; color:var(--text-muted);">Authorized</div>
-                <div style="font-size:22px; font-weight:700; color:var(--success);">{{ auth_posture.authorized | default(0) }}</div>
+        <div class="s-4e330d8">
+            <div class="s-b854b69">
+                <div class="s-7491483">Authorized</div>
+                <div class="s-baeb03f">{{ auth_posture.authorized | default(0) }}</div>
             </div>
-            <div style="padding:12px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border);">
-                <div style="font-size:11px; color:var(--text-muted);">Expired</div>
-                <div style="font-size:22px; font-weight:700; color:var(--warning);">{{ auth_posture.expired | default(0) }}</div>
+            <div class="s-b854b69">
+                <div class="s-7491483">Expired</div>
+                <div class="s-6d5a894">{{ auth_posture.expired | default(0) }}</div>
             </div>
-            <div style="padding:12px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border);">
-                <div style="font-size:11px; color:var(--text-muted);">Unauthorized</div>
-                <div style="font-size:22px; font-weight:700; color:var(--danger);">{{ auth_posture.unauthorized | default(0) }}</div>
+            <div class="s-b854b69">
+                <div class="s-7491483">Unauthorized</div>
+                <div class="s-012945f">{{ auth_posture.unauthorized | default(0) }}</div>
             </div>
-            <div style="padding:12px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border);">
-                <div style="font-size:11px; color:var(--text-muted);">Pending</div>
-                <div style="font-size:22px; font-weight:700; color:var(--info);">{{ auth_posture.pending | default(0) }}</div>
+            <div class="s-b854b69">
+                <div class="s-7491483">Pending</div>
+                <div class="s-a8c52d4">{{ auth_posture.pending | default(0) }}</div>
             </div>
         </div>
     </div>
@@ -550,46 +432,46 @@ html[data-theme="light"] a.swp-mcard {
             <div class="val">{{ monitoring.monitored_assets | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('assets', monitoring='paused') }}">
-            <div class="top"><span class="ico" style="color:var(--warning);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-52df2b0"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Paused</div>
-            <div class="val" style="color:var(--warning)">{{ monitoring.paused_assets | default(0) }}</div>
+            <div class="val s-52df2b0">{{ monitoring.paused_assets | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('assets', monitoring='attention') }}">
-            <div class="top"><span class="ico" style="color:var(--danger);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-497726e"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Need Attention</div>
-            <div class="val" style="color:var(--danger)">{{ monitoring.assets_needing_attention | default(0) }}</div>
+            <div class="val s-497726e">{{ monitoring.assets_needing_attention | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('findings_list', tab='critical', severity='critical') }}">
-            <div class="top"><span class="ico" style="color:var(--critical);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-d4f3aba"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Critical Findings</div>
-            <div class="val" style="color:var(--danger)">{{ monitoring.critical_findings | default(0) }}</div>
+            <div class="val s-497726e">{{ monitoring.critical_findings | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('findings_list', severity='high') }}">
-            <div class="top"><span class="ico" style="color:var(--warning);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-52df2b0"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">High Findings</div>
-            <div class="val" style="color:var(--warning)">{{ monitoring.high_findings | default(0) }}</div>
+            <div class="val s-52df2b0">{{ monitoring.high_findings | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('findings_list', window='24h') }}">
-            <div class="top"><span class="ico" style="color:var(--danger);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-497726e"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">New (24h)</div>
-            <div class="val" style="color:var(--danger)">{{ monitoring.newly_discovered_last_24h | default(0) }}</div>
+            <div class="val s-497726e">{{ monitoring.newly_discovered_last_24h | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('findings_list', tab='remediation') }}">
-            <div class="top"><span class="ico" style="color:var(--success);"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico s-5a45298"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Resolved (24h)</div>
-            <div class="val" style="color:var(--success)">{{ monitoring.resolved_last_24h | default(0) }}</div>
+            <div class="val s-5a45298">{{ monitoring.resolved_last_24h | default(0) }}</div>
         </a>
         <a class="swp-mcard" href="{{ url_for('assets', monitoring='failed') }}">
-            <div class="top"><span class="ico" {% if monitoring.scan_failures_last_24h | default(0) > 0 %}style="color:var(--danger);"{% endif %}><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico{% if monitoring.scan_failures_last_24h | default(0) > 0 %} s-497726e{% endif %}"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Scan Failures (24h)</div>
-            <div class="val" {% if monitoring.scan_failures_last_24h | default(0) > 0 %}style="color:var(--danger)"{% endif %}>{{ monitoring.scan_failures_last_24h | default(0) }}</div>
+            <div class="val{% if monitoring.scan_failures_last_24h | default(0) > 0 %} s-497726e{% endif %}">{{ monitoring.scan_failures_last_24h | default(0) }}</div>
         </a>
         {% if monitoring.intel_freshness_seconds is not none %}
         <a class="swp-mcard" href="{{ url_for('vuln_intel_dashboard') }}">
-            <div class="top"><span class="ico" {% if (monitoring.intel_freshness_seconds | default(0)) > 86400 %}style="color:var(--warning);"{% else %}style="color:var(--success);"{% endif %}><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></span><span class="go">Open →</span></div>
+            <div class="top"><span class="ico {% if (monitoring.intel_freshness_seconds | default(0)) > 86400 %}s-52df2b0{% else %}s-5a45298{% endif %}"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></span><span class="go">Open →</span></div>
             <div class="lbl">Intel Freshness</div>
             {% set hrs = (monitoring.intel_freshness_seconds / 3600) | round(1) %}
-            <div class="val" {% if (monitoring.intel_freshness_seconds | default(0)) > 86400 %}style="color:var(--warning)"{% else %}style="color:var(--success)"{% endif %}>{{ hrs }}h</div>
+            <div class="val {% if (monitoring.intel_freshness_seconds | default(0)) > 86400 %}s-52df2b0{% else %}s-5a45298{% endif %}">{{ hrs }}h</div>
         </a>
         {% endif %}
         <a class="swp-mcard" href="{{ url_for('scan_history', status='failed') }}">
@@ -600,9 +482,9 @@ html[data-theme="light"] a.swp-mcard {
     </div>
     {% if monitoring.historical_risk_trend %}
     <div class="swp-trend-wrap">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <div style="font-size:13px; font-weight:600; color:var(--text-primary);">7-Day Portfolio Risk Trend</div>
-            <div style="font-size:11px; color:var(--text-muted);">Daily average risk score</div>
+        <div class="s-5c9f90e">
+            <div class="s-5ceff55">7-Day Portfolio Risk Trend</div>
+            <div class="s-7491483">Daily average risk score</div>
         </div>
         <div class="swp-chart-box">
             <canvas id="riskTrendChart" aria-label="Seven day risk trend"></canvas>
@@ -613,8 +495,8 @@ html[data-theme="light"] a.swp-mcard {
 {% endif %}
 
 <div class="swp-widget" data-widget-id="recent_scans">
-<div class="page-header" style="margin-bottom:16px;">
-    <h3 style="font-size:18px; font-weight:600; color:var(--text-primary);">Recent Scans</h3>
+<div class="page-header s-87c136d">
+    <h3 class="s-f789e5c">Recent Scans</h3>
 </div>
 
 {% if scans %}
@@ -629,13 +511,13 @@ html[data-theme="light"] a.swp-mcard {
         <th>Status</th>
         <th>Date</th>
         <th>WHOIS</th>
-        <th style="text-align:right;">Actions</th>
+        <th class="s-54c2afb">Actions</th>
     </tr>
-    <tr class="filter-row" style="background: rgba(15, 23, 42, 0.4);">
-        <th style="padding:6px 8px;"><input type="text" data-col="0" placeholder="Filter target..." style="width:100%; padding:4px 8px; font-size:11px;"></th>
-        <th style="padding:6px 8px;"><input type="text" data-col="1" placeholder="Score..." style="width:100%; padding:4px 6px; font-size:11px;"></th>
-        <th style="padding:6px 8px;">
-            <select data-col="2" style="width:100%; padding:4px 4px; font-size:11px;">
+    <tr class="filter-row s-48f04eb">
+        <th class="s-8c20179"><input class="s-dbf88e1" type="text" data-col="0" placeholder="Filter target..."></th>
+        <th class="s-8c20179"><input class="s-6e9dfcc" type="text" data-col="1" placeholder="Score..."></th>
+        <th class="s-8c20179">
+            <select class="s-fba9128" data-col="2">
                 <option value="">All</option>
                 <option value="A">A</option>
                 <option value="B">B</option>
@@ -645,15 +527,15 @@ html[data-theme="light"] a.swp-mcard {
                 <option value="F">F</option>
             </select>
         </th>
-        <th style="padding:6px 8px;">
-            <select data-col="3" style="width:100%; padding:4px 4px; font-size:11px;">
+        <th class="s-8c20179">
+            <select class="s-fba9128" data-col="3">
                 <option value="">All</option>
                 <option value="WP">WP Only</option>
                 <option value="Not WordPress">Not WP</option>
             </select>
         </th>
-        <th style="padding:6px 8px;">
-            <select data-col="4" style="width:100%; padding:4px 4px; font-size:11px;">
+        <th class="s-8c20179">
+            <select class="s-fba9128" data-col="4">
                 <option value="">All</option>
                 <option value="completed">Completed</option>
                 <option value="running">Running</option>
@@ -661,10 +543,10 @@ html[data-theme="light"] a.swp-mcard {
                 <option value="pending">Pending</option>
             </select>
         </th>
-        <th style="padding:6px 8px;"><input type="text" data-col="5" placeholder="Filter date..." style="width:100%; padding:4px 6px; font-size:11px;"></th>
-        <th style="padding:6px 8px;"><input type="text" data-col="6" placeholder="Filter WHOIS..." style="width:100%; padding:4px 6px; font-size:11px;"></th>
-        <th style="padding:6px 8px; text-align:right;">
-            <button type="button" data-action="clear-table-filters" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;">Reset</button>
+        <th class="s-8c20179"><input class="s-6e9dfcc" type="text" data-col="5" placeholder="Filter date..."></th>
+        <th class="s-8c20179"><input class="s-6e9dfcc" type="text" data-col="6" placeholder="Filter WHOIS..."></th>
+        <th class="s-fb383dc">
+            <button type="button" data-action="clear-table-filters" class="btn btn-secondary btn-sm s-e053a92">Reset</button>
         </th>
     </tr>
 </thead>
@@ -686,22 +568,22 @@ html[data-theme="light"] a.swp-mcard {
         {% if s.is_wordpress %}
             <span class="badge badge-info">{% if s.wp_version and s.wp_version not in ('Unknown', 'Not WordPress') %}WP {{ s.wp_version }}{% else %}WordPress{% endif %}</span>
         {% else %}
-            <span class="badge" style="background:var(--border); color:var(--text-muted);">Not WordPress</span>
+            <span class="badge s-246c33a">Not WordPress</span>
         {% endif %}
     </td>
     <td><span class="badge badge-info">{{ s.status.value if s.status.value is defined else s.status }}</span></td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.started_at|fmt_dt }}</td>
-    <td style="font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ s.whois_info or '-' }}">{{ s.whois_info or '-' }}</td>
-    <td style="text-align:right;"><a href="{{ url_for('scan_detail', scan_id=s.id) }}" class="btn btn-secondary btn-sm">View</a></td>
+    <td class="s-2bb5163">{{ s.started_at|fmt_dt }}</td>
+    <td class="s-8b00d89" title="{{ s.whois_info or '-' }}">{{ s.whois_info or '-' }}</td>
+    <td class="s-54c2afb"><a href="{{ url_for('scan_detail', scan_id=s.id) }}" class="btn btn-secondary btn-sm">View</a></td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:40px;text-align:center;">
-    <p style="color:var(--text-muted);">No scans recorded yet.</p>
-    <a href="{{ url_for('scan_history') }}" class="btn btn-primary" style="margin-top:16px;">Launch First Scan</a>
+<div class="s-7721e63">
+    <p class="s-5872de2">No scans recorded yet.</p>
+    <a href="{{ url_for('scan_history') }}" class="btn btn-primary s-1b0f499">Launch First Scan</a>
 </div>
 {% endif %}
 </div>{# end recent_scans widget #}

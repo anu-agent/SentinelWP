@@ -108,7 +108,7 @@ class TestSprint10PersistenceGuard(unittest.TestCase):
         client = app.test_client()
 
         # Test live PostgreSQL readiness
-        with patch("app.is_postgres_configured", return_value=True):
+        with patch("routes.ops.is_postgres_configured", return_value=True):
             with patch.dict(os.environ, {"DATABASE_URL": get_sprint10_postgres_url()}):
                 resp = client.get("/ready")
                 self.assertEqual(resp.status_code, 200)
@@ -117,7 +117,7 @@ class TestSprint10PersistenceGuard(unittest.TestCase):
                 self.assertEqual(data["checks"].get("storage_backend"), "postgresql")
 
         # Test unreachable PostgreSQL readiness
-        with patch("app.is_postgres_configured", return_value=True):
+        with patch("routes.ops.is_postgres_configured", return_value=True):
             with patch.dict(os.environ, {"DATABASE_URL": UNREACHABLE_POSTGRES_URL}):
                 resp = client.get("/ready")
                 self.assertEqual(resp.status_code, 503)

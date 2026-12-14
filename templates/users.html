@@ -7,11 +7,11 @@
 </div>
 
 <!-- Create user form -->
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;max-width:600px;">
-    <h3 style="font-size:14px;margin-bottom:16px;color:var(--text-secondary);">Create New User</h3>
+<div class="s-7078229">
+    <h3 class="s-40dcf11">Create New User</h3>
     <form method="POST" action="{{ url_for('create_user_route') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="s-8aed95a">
             <div class="form-group">
                 <label>Username</label>
                 <input type="text" name="username" required placeholder="username">
@@ -33,7 +33,7 @@
                 </select>
             </div>
         </div>
-        <button type="submit" class="btn btn-primary" style="margin-top:8px;">Create User</button>
+        <button type="submit" class="btn btn-primary s-8a77e5a">Create User</button>
     </form>
 </div>
 
@@ -46,12 +46,12 @@
 {% for u in users %}
 <tr>
     <td><strong>{{ u.username }}</strong></td>
-    <td style="color:var(--text-muted);">{{ u.email or '-' }}</td>
+    <td class="s-5872de2">{{ u.email or '-' }}</td>
     <td><span class="badge badge-info">{{ u.role.value if u.role.value is defined else u.role }}</span></td>
     <td><span class="badge {% if u.status.value == 'active' or u.status == 'active' %}badge-low{% else %}badge-medium{% endif %}">{{ u.status.value if u.status.value is defined else u.status }}</span></td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ u.created_at[:10] }}</td>
+    <td class="s-2bb5163">{{ u.created_at[:10] }}</td>
     <td>
-        <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" style="display:inline;" data-confirm="Delete user {{ u.username }}?">
+        <form class="s-cccfa45" method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" data-confirm="Delete user {{ u.username }}?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
         </form>

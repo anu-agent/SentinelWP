@@ -162,6 +162,9 @@ def test_expected_semantics(observations):
     assert obs["portfolio"]["risk_accepted"] == 1
     assert obs["portfolio"]["open_findings"] == 7
     assert obs["portfolio"]["open_critical"] == 1
+    closed = {"RESOLVED", "CLOSED", "FALSE_POSITIVE", "VERIFIED", "REMEDIATED"}
+    open_scores = [100 - i * 7 for i, row in enumerate(ROWS) if row[2] not in closed]
+    assert obs["portfolio"]["avg_priority_score"] == round(sum(open_scores) / len(open_scores), 1)
     # SLA sort: soonest first, no due date last in both directions.
     asc = obs["sort_sla_asc"][0]
     assert asc[0] == "medium-p1" and set(asc[-3:]) == {"low-kev", "info-plain", "low-accepted"}

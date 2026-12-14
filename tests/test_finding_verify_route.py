@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-import app as app_module
+import routes.scans as scan_routes
 from app import app
 from core import repository
 from core.models import Finding, ScanResult, ScanStatus, Severity, Tenant
@@ -47,9 +47,9 @@ def _status(env, finding):
 
 @pytest.fixture
 def dispatch():
-    with patch.object(app_module, "SCAN_EXECUTION_BACKEND", "local"), \
-         patch.object(app_module, "_reject_unsafe_scan_target_at_submission", return_value=None), \
-         patch.object(app_module, "start_async_scan") as started:
+    with patch.object(scan_routes, "SCAN_EXECUTION_BACKEND", "local"), \
+         patch.object(scan_routes, "_reject_unsafe_scan_target_at_submission", return_value=None), \
+         patch.object(scan_routes, "start_async_scan") as started:
         yield started
 
 
@@ -81,8 +81,8 @@ def test_verify_without_any_target_is_refused(env, dispatch):
 
 def test_blocked_target_leaves_status_unchanged(env):
     finding = _finding(env)
-    with patch.object(app_module, "_reject_unsafe_scan_target_at_submission", return_value="Target blocked"), \
-         patch.object(app_module, "start_async_scan") as started:
+    with patch.object(scan_routes, "_reject_unsafe_scan_target_at_submission", return_value="Target blocked"), \
+         patch.object(scan_routes, "start_async_scan") as started:
         resp = env["client"].post(f"/finding/{finding.id}/verify")
     assert resp.status_code == 400
     started.assert_not_called()

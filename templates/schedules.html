@@ -6,15 +6,15 @@
     <p>Configure recurring security audits for continuous monitoring</p>
 </div>
 
-<div style="max-width:600px;margin-bottom:32px;">
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-    <h3 style="font-size:16px;margin-bottom:16px;">Add New Recurring Audit</h3>
+<div class="s-3dfd03c">
+<div class="s-124b8e7">
+    <h3 class="s-6c1dcfc">Add New Recurring Audit</h3>
     <form method="POST" action="{{ url_for('create_schedule') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">
             <label for="targets">Target URLs (one per line)</label>
-            <textarea name="targets" id="targets" rows="6" required placeholder="https://example.com&#10;https://shop.example.com&#10;blog.example.com" style="width:100%; box-sizing:border-box; padding:10px;"></textarea>
-            <small style="color:var(--text-muted);display:block;margin-top:4px;">One authorized target per line. Duplicate URLs are ignored.</small>
+            <textarea class="s-1c89f80" name="targets" id="targets" rows="6" required placeholder="https://example.com&#10;https://shop.example.com&#10;blog.example.com"></textarea>
+            <small class="s-76db17b">One authorized target per line. Duplicate URLs are ignored.</small>
         </div>
         <div class="form-group">
             <label>Scan Mode</label>
@@ -32,9 +32,9 @@
                 <option value="168">Every 7 Days (Weekly)</option>
             </select>
         </div>
-        <div class="form-group" style="margin-bottom:16px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-primary);">
-                <input type="checkbox" name="auto_authorize" value="1" checked style="width:auto;margin:0;">
+        <div class="form-group s-87c136d">
+            <label class="s-8dbc319">
+                <input class="s-e7442a1" type="checkbox" name="auto_authorize" value="1" checked>
                 <span>Authorize Safe Active / Full audits on these targets (required for non-passive modes)</span>
             </label>
         </div>
@@ -43,8 +43,8 @@
 </div>
 </div>
 
-<div class="page-header" style="margin-bottom:16px;">
-    <h3 style="font-size:18px;">Active Schedules</h3>
+<div class="page-header s-87c136d">
+    <h3 class="s-4ff818f">Active Schedules</h3>
 </div>
 
 {% if schedules %}
@@ -57,8 +57,8 @@
     <td><strong>{{ s.target_url }}</strong></td>
     <td><span class="badge badge-info">{{ s.scan_mode }}</span></td>
     <td>Every {{ s.interval_hours }}h</td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.last_run_at|fmt_dt if s.last_run_at else 'Never' }}</td>
-    <td style="color:var(--text-muted);font-size:12px;">{{ s.next_run_at|fmt_dt if s.next_run_at else 'Pending' }}</td>
+    <td class="s-2bb5163">{{ s.last_run_at|fmt_dt if s.last_run_at else 'Never' }}</td>
+    <td class="s-2bb5163">{{ s.next_run_at|fmt_dt if s.next_run_at else 'Pending' }}</td>
     <td>
         {% if s.enabled %}
         <span class="badge badge-info">Active</span>
@@ -67,7 +67,7 @@
         {% endif %}
     </td>
     <td>
-        <form method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" style="display:inline;" data-confirm="Delete this scheduled scan?">
+        <form class="s-cccfa45" method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" data-confirm="Delete this scheduled scan?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
         </form>
@@ -78,8 +78,8 @@
 </table>
 </div>
 {% else %}
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:40px;text-align:center;">
-    <p style="color:var(--text-muted);">No scheduled scans configured yet.</p>
+<div class="s-7721e63">
+    <p class="s-5872de2">No scheduled scans configured yet.</p>
 </div>
 {% endif %}
 {% endblock %}

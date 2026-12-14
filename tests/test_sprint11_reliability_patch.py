@@ -73,7 +73,7 @@ class TestScanSubmissionSsrfPreflight(unittest.TestCase):
                 count += 1
         return count
 
-    @patch("app.SCAN_EXECUTION_BACKEND", "celery")
+    @patch("routes.scans.SCAN_EXECUTION_BACKEND", "celery")
     @patch("core.tasks.scan_tasks.run_scan_task.delay")
     def test_unsafe_metadata_target_rejected_before_enqueue(self, mock_delay):
         target = "http://169.254.169.254/latest/meta-data/"
@@ -89,7 +89,7 @@ class TestScanSubmissionSsrfPreflight(unittest.TestCase):
         body = resp.data.lower()
         self.assertTrue(b"169.254" in body or b"private" in body or b"blocked" in body)
 
-    @patch("app.SCAN_EXECUTION_BACKEND", "celery")
+    @patch("routes.scans.SCAN_EXECUTION_BACKEND", "celery")
     @patch("scanners.async_runner.start_async_scan")
     @patch("core.tasks.scan_tasks.run_scan_task.delay")
     def test_safe_target_still_queues(self, mock_delay, mock_local):

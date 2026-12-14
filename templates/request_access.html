@@ -4,7 +4,7 @@
 <div class="auth-shell wide">
     <div class="auth-card">
         <h2>Request account access</h2>
-        <p style="color:var(--text-muted);font-size:14px;margin-bottom:20px;">
+        <p class="s-08b2121">
             Self-registration is disabled for enterprise deployments. Accounts are provisioned by administrators.
             Use this form to record an access request in the security audit log.
         </p>
@@ -19,7 +19,7 @@
                 <input type="email" name="email" required>
             </div>
             <div class="form-group">
-                <label>Organization slug <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <label>Organization slug <span class="s-5d8d646">(optional)</span></label>
                 <input type="text" name="tenant_slug" placeholder="Your organization's workspace slug">
             </div>
             <div class="form-group">
@@ -27,7 +27,7 @@
                 <textarea name="justification" rows="3" required placeholder="Role / business need"></textarea>
             </div>
             <button type="submit" class="btn btn-primary">Submit request</button>
-            <a href="{{ url_for('login') }}" class="btn btn-secondary" style="margin-left:8px;">Back to login</a>
+            <a href="{{ url_for('login') }}" class="btn btn-secondary s-5dd2a67">Back to login</a>
         </form>
     </div>
 </div>

@@ -5425,7 +5425,8 @@ def get_portfolio_metrics(tenant_id: str, bu_id: Optional[str] = None) -> dict:
             SUM(CASE WHEN f.status = 'RISK_ACCEPTED' THEN 1 ELSE 0 END) as risk_accepted,
             SUM(CASE WHEN f.assigned_to_user_id IS NULL OR f.assigned_to_user_id = '' THEN 1 ELSE 0 END) as unassigned_findings,
             SUM(CASE WHEN f.finding_confidence IN ('HIGH', 'CONFIRMED') THEN 1 ELSE 0 END) as high_confidence_findings,
-            SUM(CASE WHEN lower(COALESCE(f.severity, '')) = 'critical' THEN 1 ELSE 0 END) as open_critical
+            SUM(CASE WHEN lower(COALESCE(f.severity, '')) = 'critical' THEN 1 ELSE 0 END) as open_critical,
+            AVG(COALESCE(f.priority_score, 0)) as avg_priority_score
         FROM findings f
         LEFT JOIN assets a ON f.asset_id = a.id
         {finding_filter} AND f.status NOT IN ('RESOLVED', 'CLOSED', 'FALSE_POSITIVE', 'VERIFIED', 'REMEDIATED')
@@ -5451,6 +5452,7 @@ def get_portfolio_metrics(tenant_id: str, bu_id: Optional[str] = None) -> dict:
         "open_kev": (finding_row["open_kev"] or 0) if finding_row else 0,
         "open_critical": (finding_row["open_critical"] or 0) if finding_row else 0,
         "open_findings": (finding_row["total_open_findings"] or 0) if finding_row else 0,
+        "avg_priority_score": round(float(finding_row["avg_priority_score"] or 0), 1) if finding_row else 0.0,
         "sla_breaches": (finding_row["sla_breaches"] or 0) if finding_row else 0,
         "risk_accepted": (finding_row["risk_accepted"] or 0) if finding_row else 0,
         "unassigned_findings": (finding_row["unassigned_findings"] or 0) if finding_row else 0,

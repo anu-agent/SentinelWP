@@ -288,7 +288,7 @@ class TestSessionRevalidation(_AppCase):
             role=UserRole.ADMIN, status=UserStatus.ACTIVE,
         )
         repository.save_user(self.user)
-        self.limiter = patch("app.rate_limiter.is_allowed", return_value=(True, 0))
+        self.limiter = patch("core.rate_limiter.rate_limiter.is_allowed", return_value=(True, 0))
         self.limiter.start()
         resp = self.client.post("/login", data={
             "username": "reval_admin", "password": self.PASSWORD, "tenant_slug": "tenant-b",

@@ -168,7 +168,7 @@ class TestScheduledScansBatch(unittest.TestCase):
         self.assertEqual(len(schedules), 0)
 
     # 9. Oltre WSA_MAX_SCHEDULE_TARGETS -> errore
-    @patch("app.WSA_MAX_SCHEDULE_TARGETS", 5)
+    @patch("routes.scans.WSA_MAX_SCHEDULE_TARGETS", 5)
     def test_exceeding_max_targets_rejects_batch(self):
         self._login(self.client)
         six_targets = "\n".join(f"https://target{i}.example.org" for i in range(6))

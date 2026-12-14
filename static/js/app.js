@@ -64,6 +64,11 @@
         if (el.classList.contains('modal-backdrop')) return el.classList.contains('show');
         return !el.hidden && getComputedStyle(el).display !== 'none';
     }
+    // Detail rows start hidden through a stylesheet class, so read the
+    // computed display rather than the inline style.
+    function toggleRow(row) {
+        row.style.display = getComputedStyle(row).display === 'none' ? 'table-row' : 'none';
+    }
 
     /* ----------------------------------------------------- scan launcher */
     function launcherMode(mode) {
@@ -105,7 +110,7 @@
             var row = e.target.closest('[data-toggle-row]');
             if (row && !e.target.closest('a, button, form, input, select, textarea, label')) {
                 var detail = document.getElementById(row.getAttribute('data-toggle-row'));
-                if (detail) detail.style.display = detail.style.display === 'none' ? 'table-row' : 'none';
+                if (detail) toggleRow(detail);
             }
             return;
         }
@@ -135,7 +140,7 @@
             case 'toggle': if (targetEl) { if (isShown(targetEl)) hideEl(targetEl); else showEl(targetEl); } break;
             case 'toggle-row': {
                 var d = document.getElementById(actionEl.getAttribute('data-row'));
-                if (d) d.style.display = d.style.display === 'none' ? 'table-row' : 'none';
+                if (d) toggleRow(d);
                 break;
             }
             case 'open-search': openSearch(); break;

@@ -101,7 +101,7 @@ class TestP0SecretAndSessionHardening(unittest.TestCase):
         with client.session_transaction() as sess:
             sess["attacker_planted_key"] = "compromised_session_data"
 
-        with patch("app.authenticate_login_user") as mock_auth:
+        with patch("routes.auth.authenticate_login_user") as mock_auth:
             user_mock = MagicMock()
             user_mock.id = "user-123"
             user_mock.username = "legit_user"

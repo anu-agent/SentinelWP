@@ -1237,16 +1237,32 @@ def import_full_db_excel(file_bytes: bytes, repository, tenant_id: str = "defaul
 # PHASE 4: EXECUTIVE EXPOSURE & GOVERNANCE REPORTS
 # ==============================================================================
 
-def generate_executive_exposure_report(tenant_id: str, findings: List[Any], snapshot: Optional[Any] = None) -> str:
+def generate_executive_exposure_report(
+    tenant_id: str,
+    findings: List[Any],
+    snapshot: Optional[Any] = None,
+    summary: Optional[dict] = None,
+) -> str:
     """
     Generates HTML report summarizing organizational exposure, priority distribution,
     KEV presence, and posture metrics.
+
+    ``summary`` carries the headline counters already aggregated in SQL (keys
+    ``open_findings``, ``open_p1``, ``open_kev``, ``avg_priority_score``). When it is
+    given, ``findings`` only needs to be the top open findings to list; without it
+    the counters are computed from ``findings`` (legacy callers).
     """
-    open_findings = [f for f in findings if getattr(f, "status", "OPEN") not in ("REMEDIATED", "VERIFIED", "CLOSED", "FALSE_POSITIVE")]
-    p1_cnt = sum(1 for f in open_findings if getattr(f, "priority_band", "P3") == "P1")
-    p2_cnt = sum(1 for f in open_findings if getattr(f, "priority_band", "P3") == "P2")
-    kev_cnt = sum(1 for f in open_findings if getattr(f, "kev", False))
-    avg_score = round(sum(getattr(f, "priority_score", 0.0) for f in open_findings) / len(open_findings), 1) if open_findings else 0.0
+    open_findings = [f for f in findings if getattr(f, "status", "OPEN") not in ("REMEDIATED", "VERIFIED", "CLOSED", "FALSE_POSITIVE", "RESOLVED")]
+    if summary is not None:
+        p1_cnt = int(summary.get("open_p1", 0) or 0)
+        kev_cnt = int(summary.get("open_kev", 0) or 0)
+        open_total = int(summary.get("open_findings", 0) or 0)
+        avg_score = summary.get("avg_priority_score", 0.0) or 0.0
+    else:
+        p1_cnt = sum(1 for f in open_findings if getattr(f, "priority_band", "P3") == "P1")
+        kev_cnt = sum(1 for f in open_findings if getattr(f, "kev", False))
+        open_total = len(open_findings)
+        avg_score = round(sum(getattr(f, "priority_score", 0.0) or 0.0 for f in open_findings) / len(open_findings), 1) if open_findings else 0.0
 
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -1300,7 +1316,7 @@ th {{ background: #f1f5f9; font-weight: 600; color: #475569; }}
 <div class="cards">
     <div class="card danger"><div class="card-num">{p1_cnt}</div><div class="card-lbl">P1 Critical Exposures</div></div>
     <div class="card warning"><div class="card-num">{kev_cnt}</div><div class="card-lbl">CISA KEV Actively Exploited</div></div>
-    <div class="card"><div class="card-num">{len(open_findings)}</div><div class="card-lbl">Total Open Findings</div></div>
+    <div class="card"><div class="card-num">{open_total}</div><div class="card-lbl">Total Open Findings</div></div>
     <div class="card"><div class="card-num">{avg_score}</div><div class="card-lbl">Avg Priority Score</div></div>
 </div>
 <h2>Top Active Exposures</h2>

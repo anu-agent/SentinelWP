@@ -6,7 +6,7 @@
         <h2>Vulnerabilities &amp; Exposure Governance</h2>
         <p>Centralized findings triage, remediation velocity, SLA compliance, and risk exceptions.</p>
     </div>
-    <div style="display:flex; gap:10px;">
+    <div class="s-3efc987">
         <a href="{{ url_for('scan_history') }}" class="btn btn-secondary btn-sm">Scan Queue</a>
     </div>
 </div>
@@ -21,7 +21,7 @@
     <a href="{{ url_for('findings_list', tab='critical') }}" class="workspace-tab {% if active_tab == 'critical' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
         Critical &amp; High
-        <span class="tab-badge" style="background:rgba(239,68,68,0.2); color:var(--danger);">P1 / KEV</span>
+        <span class="tab-badge s-678ddb8">P1 / KEV</span>
     </a>
     <a href="{{ url_for('findings_list', tab='remediation') }}" class="workspace-tab {% if active_tab == 'remediation' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
@@ -31,7 +31,7 @@
     <a href="{{ url_for('findings_list', tab='sla') }}" class="workspace-tab {% if active_tab == 'sla' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         SLA Governance
-        {% if breached_count > 0 %}<span class="tab-badge" style="background:rgba(239,68,68,0.2); color:var(--danger);">{{ breached_count }} breached</span>{% endif %}
+        {% if breached_count > 0 %}<span class="tab-badge s-678ddb8">{{ breached_count }} breached</span>{% endif %}
     </a>
     <a href="{{ url_for('findings_list', tab='exceptions') }}" class="workspace-tab {% if active_tab == 'exceptions' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
@@ -42,27 +42,27 @@
 
 {% if active_tab == 'remediation' %}
 <!-- TAB 3: REMEDIATION BACKLOG (CONSOLIDATING REMEDIATION.HTML) -->
-<div class="stats-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); margin-bottom:24px;">
+<div class="stats-grid s-5e41448">
     <div class="stat-card">
         <div class="label">Total Tasks</div>
         <div class="value">{{ total_remediations }}</div>
     </div>
     <div class="stat-card">
         <div class="label">In Progress</div>
-        <div class="value" style="color:var(--warning)">{{ in_progress_count }}</div>
+        <div class="value s-52df2b0">{{ in_progress_count }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Pending Verification</div>
-        <div class="value" style="color:var(--info)">{{ pending_verification_count }}</div>
+        <div class="value s-7c7ba87">{{ pending_verification_count }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Completed</div>
-        <div class="value" style="color:var(--success)">{{ completed_remediations_count }}</div>
+        <div class="value s-5a45298">{{ completed_remediations_count }}</div>
     </div>
 </div>
 
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
-    <h3 style="font-size:16px; font-weight:600; margin-bottom:16px;">Active Remediation Actions</h3>
+<div class="s-151eca7">
+    <h3 class="s-799d6f2">Active Remediation Actions</h3>
     {% if remediations %}
     <div class="table-wrap">
         <table>
@@ -73,7 +73,7 @@
                     <th>Verification</th>
                     <th>Assignee</th>
                     <th>Created</th>
-                    <th style="text-align:right;">Action</th>
+                    <th class="s-54c2afb">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -83,8 +83,8 @@
                     <td><span class="badge badge-info">{{ r.status|humanize }}</span></td>
                     <td><span class="badge {% if r.verification_status == 'verified' %}badge-success{% else %}badge-warning{% endif %}">{{ r.verification_status|humanize('Unverified') }}</span></td>
                     <td>{{ user_names.get(r.owner_user_id, 'Unknown user') if r.owner_user_id else (r.owner_external or 'Unassigned') }}</td>
-                    <td style="color:var(--text-muted); font-size:12px;">{{ r.created_at[:10] if r.created_at else '-' }}</td>
-                    <td style="text-align:right;">
+                    <td class="s-2bb5163">{{ r.created_at[:10] if r.created_at else '-' }}</td>
+                    <td class="s-54c2afb">
                         <a href="{{ url_for('finding_detail', finding_id=r.finding_id) }}" class="btn btn-secondary btn-sm">View Finding</a>
                     </td>
                 </tr>
@@ -103,27 +103,27 @@
 
 {% elif active_tab == 'sla' %}
 <!-- TAB 4: SLA GOVERNANCE (CONSOLIDATING SLA.HTML) -->
-<div class="stats-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); margin-bottom:24px;">
+<div class="stats-grid s-5e41448">
     <div class="stat-card">
         <div class="label">On Track</div>
-        <div class="value" style="color:var(--success)">{{ on_track_count }}</div>
+        <div class="value s-5a45298">{{ on_track_count }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Warning (Near Due)</div>
-        <div class="value" style="color:var(--warning)">{{ warning_count }}</div>
+        <div class="value s-52df2b0">{{ warning_count }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Breached</div>
-        <div class="value" style="color:var(--danger)">{{ breached_count }}</div>
+        <div class="value s-497726e">{{ breached_count }}</div>
     </div>
     <div class="stat-card">
         <div class="label">Paused</div>
-        <div class="value" style="color:var(--text-muted)">{{ paused_count }}</div>
+        <div class="value s-5872de2">{{ paused_count }}</div>
     </div>
 </div>
 
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:24px;">
-    <h3 style="font-size:16px; font-weight:600; margin-bottom:16px;">SLA Policy Definitions</h3>
+<div class="s-76139c8">
+    <h3 class="s-799d6f2">SLA Policy Definitions</h3>
     {% if sla_policies %}
     <div class="table-wrap">
         <table>
@@ -141,21 +141,21 @@
                     <td><span class="badge badge-critical">{{ p.priority_band }}</span></td>
                     <td><strong>{{ p.remediation_target_days }} days</strong></td>
                     <td>{{ p.warning_threshold_days }} days</td>
-                    <td style="color:var(--text-secondary);">{{ p.description or 'Standard policy' }}</td>
+                    <td class="s-ce14cb2">{{ p.description or 'Standard policy' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p style="font-size:13px; color:var(--text-muted);">Standard enterprise SLA policy active: P1 (7 days), P2 (30 days), P3 (90 days).</p>
+    <p class="s-58b17f4">Standard enterprise SLA policy active: P1 (7 days), P2 (30 days), P3 (90 days).</p>
     {% endif %}
 </div>
 
 {% elif active_tab == 'exceptions' %}
 <!-- TAB 5: RISK EXCEPTIONS (CONSOLIDATING RISK_ACCEPTANCES.HTML) -->
-<div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
-    <h3 style="font-size:16px; font-weight:600; margin-bottom:16px;">Authorized Risk Exceptions &amp; Waivers</h3>
+<div class="s-151eca7">
+    <h3 class="s-799d6f2">Authorized Risk Exceptions &amp; Waivers</h3>
     {% if risk_acceptances %}
     <div class="table-wrap">
         <table>
@@ -166,7 +166,7 @@
                     <th>Approved By</th>
                     <th>Expires At</th>
                     <th>Justification</th>
-                    <th style="text-align:right;">Action</th>
+                    <th class="s-54c2afb">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -175,9 +175,9 @@
                     <td><a href="{{ url_for('finding_detail', finding_id=ra.finding_id) }}">{{ finding_titles.get(ra.finding_id, 'Finding') }}</a></td>
                     <td><span class="badge {% if ra.status == 'APPROVED' %}badge-success{% elif ra.status == 'PENDING' %}badge-warning{% else %}badge-info{% endif %}">{{ ra.status|humanize }}</span></td>
                     <td>{{ user_names.get(ra.approved_by, ra.approved_by) if ra.approved_by else '-' }}</td>
-                    <td style="color:var(--text-muted); font-size:12px;">{{ ra.expiration_date[:10] if ra.expiration_date else '-' }}</td>
-                    <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ ra.justification }}</td>
-                    <td style="text-align:right;">
+                    <td class="s-2bb5163">{{ ra.expiration_date[:10] if ra.expiration_date else '-' }}</td>
+                    <td class="s-2e59252">{{ ra.justification }}</td>
+                    <td class="s-54c2afb">
                         <a href="{{ url_for('finding_detail', finding_id=ra.finding_id) }}" class="btn btn-secondary btn-sm">Inspect</a>
                     </td>
                 </tr>
@@ -295,7 +295,7 @@
             <th>Status</th>
             <th>Confidence</th>
             {{ sort_th('discovered', 'Discovered') }}
-            <th style="text-align:right;">Action</th>
+            <th class="s-54c2afb">Action</th>
         </tr>
     </thead>
     <tbody>
@@ -308,11 +308,11 @@
             <td>
                 <span class="badge badge-{{ sev }}">{{ sev|upper }}</span>
                 {% if f.kev %}
-                <span class="badge badge-critical" style="margin-left:4px;" title="CISA Known Exploited Vulnerability">KEV</span>
+                <span class="badge badge-critical s-46cec89" title="CISA Known Exploited Vulnerability">KEV</span>
                 {% endif %}
             </td>
             <td class="fl-title">
-                <div style="font-weight:600; color:var(--text-primary);">
+                <div class="s-b45dbcb">
                     <a href="{{ url_for('finding_detail', finding_id=f.id) }}">{{ f.title }}</a>
                 </div>
                 {% if f.cve_id %}
@@ -325,10 +325,10 @@
                     {{ asset_labels.get(f.asset_id) or 'Unknown asset' }}
                 </a>
                 {% else %}
-                <span style="color:var(--text-muted); font-size:12px;">-</span>
+                <span class="s-2bb5163">-</span>
                 {% endif %}
             </td>
-            <td style="color:var(--text-secondary); font-size:12px;">{{ f.category|humanize }}</td>
+            <td class="s-ef3783e">{{ f.category|humanize }}</td>
             <td><span class="badge {% if f.priority_band == 'P1' %}badge-critical{% elif f.priority_band == 'P2' %}badge-high{% elif f.priority_band == 'P3' %}badge-medium{% else %}badge-info{% endif %}">{{ f.priority_band or '-' }}</span></td>
             <td>
                 {% if f.sla_status == 'BREACHED' %}
@@ -342,10 +342,10 @@
                 {% endif %}
                 {% if f.sla_due_at %}<div class="fl-sub">due {{ f.sla_due_at|fmt_dt }}</div>{% endif %}
             </td>
-            <td style="font-size:12px; color:var(--text-secondary);">{{ f.status|humanize }}</td>
+            <td class="s-2d30a69">{{ f.status|humanize }}</td>
             <td><span class="fl-conf">{{ f.confidence|confidence }}</span></td>
-            <td style="color:var(--text-muted); font-size:12px;">{{ (f.created_at or '')[:10] }}</td>
-            <td style="text-align:right;">
+            <td class="s-2bb5163">{{ (f.created_at or '')[:10] }}</td>
+            <td class="s-54c2afb">
                 <a href="{{ url_for('finding_detail', finding_id=f.id) }}" class="btn btn-secondary btn-sm">Triage</a>
             </td>
         </tr>

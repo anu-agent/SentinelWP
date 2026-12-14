@@ -7,12 +7,13 @@
 <meta name="csrf-token" content="{{ csrf_token() }}"/>
 <title>{% block title %}SentinelWP{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/utilities.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sentinel.css') }}?v={{ app_version }}">
 <script src="{{ url_for('static', filename='js/theme.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}?v={{ app_version }}" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body class="{% if session.get('user_id') %}has-sidebar{% else %}auth-layout{% endif %}">
+<body class="{% if session.get('user_id') %}has-sidebar{% else %}auth-layout{% endif %}{% block body_class %}{% endblock %}">
 <a class="skip-link" href="#main-content">Skip to content</a>
 {% if session.get('user_id') %}
 <header class="mobile-topbar">
@@ -96,8 +97,8 @@
         <button type="button" id="user-dropdown-btn" class="user-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu-dropdown" data-action="toggle-user-menu">
             <span class="user-avatar" aria-hidden="true">{{ (session.get('username') or 'U')[0] }}</span>
             <span class="user-meta">
-                <span class="user-name" style="display:block;">{{ session.get('username', 'User') }}</span>
-                <span class="user-role" style="display:block;">{{ session.get('role', 'user') }}</span>
+                <span class="user-name s-2a1b75c">{{ session.get('username', 'User') }}</span>
+                <span class="user-role s-2a1b75c">{{ session.get('role', 'user') }}</span>
             </span>
             <svg class="chev" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
         </button>
@@ -115,7 +116,7 @@
                 Changelog &amp; Notes
             </a>
             <div class="user-menu-sep" role="separator"></div>
-            <form method="post" action="{{ url_for('logout') }}" style="margin:0;">
+            <form class="s-1169661" method="post" action="{{ url_for('logout') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <button type="submit" class="user-menu-item danger" role="menuitem">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>

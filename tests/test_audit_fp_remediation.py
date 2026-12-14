@@ -337,8 +337,8 @@ class TestScanAPIv1AndCatalog(unittest.TestCase):
 
     def test_create_and_get_scan_api(self):
         self._login()
-        with patch("app.start_async_scan") as mock_start, \
-             patch("app.SCAN_EXECUTION_BACKEND", "thread"):
+        with patch("routes.scans.start_async_scan") as mock_start, \
+             patch("routes.scans.SCAN_EXECUTION_BACKEND", "thread"):
             mock_start.return_value = None
             resp = self.client.post(
                 "/api/v1/scans",

@@ -6,19 +6,19 @@
     <p>Detailed version information and release history for SentinelWP.</p>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;">
+<div class="s-c47be2f">
+    <div class="s-e03b406">
         <div>
-            <h3 style="font-size:20px;color:var(--text-primary);">SentinelWP v{{ app_version }} ({{ release_codename | default('Enterprise') }})</h3>
-            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Released: December 2026</p>
+            <h3 class="s-04eeb90">SentinelWP v{{ app_version }} ({{ release_codename | default('Enterprise') }})</h3>
+            <p class="s-bd72d77">Released: December 2026</p>
         </div>
-        <span class="badge badge-success" style="padding:6px 12px;font-size:12px;">Active Version</span>
+        <span class="badge badge-success s-831e0bd">Active Version</span>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:24px;">
+    <div class="s-21e6428">
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">v5.1.0 — Horizon · Canonical Technology Inventory &amp; UI Hardening</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">v5.1.0 — Horizon · Canonical Technology Inventory &amp; UI Hardening</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Portfolio Technology Inventory (<code>Assets → Technologies</code>)</strong>: Catalog-wide view of detected WordPress Core, plugins, and themes with search, type filter, reset controls, cross-tab badge counts, and drill-down to affected assets.</li>
                 <li><strong>Canonical Per-Asset Sync &amp; Stale Pruning</strong>: One observation per component per asset enforced by unique index (<code>uq_tech_obs_identity</code>, Alembic migration <code>010_technology_inventory_canonical</code>), preserving confirmed versions across passive rescans and pruning stale components after <code>TECH_INVENTORY_STALE_DAYS</code>.</li>
                 <li><strong>PostgreSQL ↔ SQLite Parity</strong>: Full transactional upsert, concurrency-safe duplicate handling, stale pruning, and asset posture column parity across both database backends.</li>
@@ -29,8 +29,8 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">v5.0.0 — Horizon · Composable Dashboard &amp; Favicons</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">v5.0.0 — Horizon · Composable Dashboard &amp; Favicons</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Customize Widgets</strong>: Catalog-driven Posture Overview with defaults preserved and optional widgets (SLA/KEV, grade mix, coverage, authorization) ready to enable per browser.</li>
                 <li><strong>Mobile-responsive widgets</strong>: KPI, analytics, and monitoring grids adapt cleanly down to phone widths.</li>
                 <li><strong>WordPress site favicons</strong>: Safe favicon proxy with CDN + cached resolution on Highest Risk Assets and Recent Scans.</li>
@@ -39,8 +39,8 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">v4.1.1 — Functional Remediation &amp; Enterprise Governance</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">v4.1.1 — Functional Remediation &amp; Enterprise Governance</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Functional Audit Fixes (SWP-01 to SWP-14)</strong>: Resolved all 14 findings from the enterprise test report, including finding detail/triage rendering, drill-down alignment, and dynamic CISA KEV matching.</li>
                 <li><strong>Business Unit Governance</strong>: Added full UI workflow to create, edit, and safely delete Business Units, with assignment controls on asset registration and edit forms.</li>
                 <li><strong>Live Authorization Guardrails</strong>: Asset 360 and Inventory dynamically reflect live/expired authorization windows with database synchronization and schedule safety enforcement.</li>
@@ -50,8 +50,8 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">v4.1.0 — Production Packaging &amp; Security Hardening</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">v4.1.0 — Production Packaging &amp; Security Hardening</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Enterprise Docker deployment</strong> with hardened Nginx ingress, non-root containers, and pinned production dependencies.</li>
                 <li><strong>PostgreSQL + Celery HA</strong> with autonomous Beat scheduling, atomic scan job claiming, and stale worker recovery.</li>
                 <li><strong>SSRF defense in depth</strong> at scan submission, worker execution, and per-request scanner I/O.</li>
@@ -60,8 +60,8 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">User Panel &amp; Preferences, Theme Switcher &amp; Navigation Cleanup (v3.6.0)</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">User Panel &amp; Preferences, Theme Switcher &amp; Navigation Cleanup (v3.6.0)</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Unified User Panel &amp; Preferences (<code>/settings</code>)</strong>: Created a centralized hub for account settings, password management, theme selection, changelog access, and admin user controls.</li>
                 <li><strong>Dark &amp; Light Theme Switcher</strong>: Full support for Dark Theme (default) and Light Theme (White) with instant client-side switching and persistent local storage.</li>
                 <li><strong>Streamlined Navigation UI</strong>: Cleaned up top-level navigation links by moving Admin User Management and Changelog into the User Panel, preserving clean scanning-focused UI for all users.</li>
@@ -70,8 +70,8 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Modern Vulnerabilities &amp; Advanced Attack Surface Auditing</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">Modern Vulnerabilities &amp; Advanced Attack Surface Auditing</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Git Repository Leaks (<code>/.git/HEAD</code>)</strong>: Automatic detection of exposed Git repositories with commit verification to prevent complete source code and history dumping.</li>
                 <li><strong>Environment Secrets Leaks (<code>/.env</code>)</strong>: Scans for exposed environment dotenv files across modern containerized (Docker/Bedrock/Roots) setups with credential redaction.</li>
                 <li><strong>Database Management &amp; Diagnostic Tools Leaks</strong>: Detects exposed standalone database managers (<code>adminer.php</code>) and diagnostic scripts (<code>phpinfo.php</code>).</li>
@@ -85,19 +85,19 @@
     </div>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;">
+<div class="s-c47be2f">
+    <div class="s-e03b406">
         <div>
-            <h3 style="font-size:20px;color:var(--text-primary);">SentinelWP v3.5.0</h3>
-            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Released: August 2026</p>
+            <h3 class="s-04eeb90">SentinelWP v3.5.0</h3>
+            <p class="s-bd72d77">Released: August 2026</p>
         </div>
-        <span class="badge" style="padding:6px 12px;font-size:12px;background:var(--bg-dark);color:var(--text-muted);">Superceded</span>
+        <span class="badge s-342db89">Superceded</span>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:24px;">
+    <div class="s-21e6428">
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Non-WP Domain Identification, Auto 30-min Sync &amp; Admin DB Export</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">Non-WP Domain Identification, Auto 30-min Sync &amp; Admin DB Export</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Non-WordPress Target Identification</strong>: Targets without WordPress installed are explicitly categorized and labeled as <code>"Not WordPress"</code> across database records, scan history tables, and exported reports.</li>
                 <li><strong>Automated 30-Minute Threat Intel Sync</strong>: Configured background daemon to sync Wordfence &amp; CISA KEV feeds automatically upon app launch and every 30 minutes.</li>
                 <li><strong>Field-by-Field Interactive Filters</strong>: Comprehensive multi-attribute filter panel on dashboard and scan history for URL search, Status, Mode, Grade, CMS Type, and Date Range.</li>
@@ -108,19 +108,19 @@
     </div>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;">
+<div class="s-c47be2f">
+    <div class="s-e03b406">
         <div>
-            <h3 style="font-size:20px;color:var(--text-primary);">SentinelWP v3.4.0</h3>
-            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Released: August 2026</p>
+            <h3 class="s-04eeb90">SentinelWP v3.4.0</h3>
+            <p class="s-bd72d77">Released: August 2026</p>
         </div>
-        <span class="badge" style="padding:6px 12px;font-size:12px;background:var(--bg-dark);color:var(--text-muted);">Superceded</span>
+        <span class="badge s-342db89">Superceded</span>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:24px;">
+    <div class="s-21e6428">
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Enterprise Report Engine &amp; GUI API Key Management</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">Enterprise Report Engine &amp; GUI API Key Management</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Redesigned Zero-Overlap PDF Report Engine</strong>: Completely refactored PDF generation using ReportLab <code>Paragraph</code> flowables inside table cells to guarantee zero text truncation or overlap across columns.</li>
                 <li><strong>Dynamic Numbered Page Footers</strong>: Implemented custom 2-pass <code>NumberedCanvas</code> to automatically calculate and render total page counts (<em>"Page X of Y"</em>), running headers, and legal disclaimers.</li>
                 <li><strong>Executive Summary &amp; Severity Matrix Cards</strong>: Embedded structured executive cards, overall risk gauges, and severity distribution matrices (Critical, High, Medium, Low, Info) in PDF, HTML, and Excel exports.</li>
@@ -132,19 +132,19 @@
     </div>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;">
+<div class="s-c47be2f">
+    <div class="s-e03b406">
         <div>
-            <h3 style="font-size:20px;color:var(--text-primary);">SentinelWP v3.3.0</h3>
-            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Released: August 2026</p>
+            <h3 class="s-04eeb90">SentinelWP v3.3.0</h3>
+            <p class="s-bd72d77">Released: August 2026</p>
         </div>
-        <span class="badge" style="padding:6px 12px;font-size:12px;background:var(--bg-dark);color:var(--text-muted);">Superceded</span>
+        <span class="badge s-342db89">Superceded</span>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:24px;">
+    <div class="s-21e6428">
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">WordPress Vulnerability Intelligence Pipeline</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">WordPress Vulnerability Intelligence Pipeline</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Wordfence Intelligence v3 Integration</strong>: Automated background feed ingestion for WordPress Core and plugin vulnerabilities with CVSS 3.1 scoring, CWE classification, and affected version ranges.</li>
                 <li><strong>CISA KEV Correlation</strong>: Automatically flags vulnerabilities actively exploited in the wild with CISA Known Exploited Vulnerabilities badges and metadata.</li>
                 <li><strong>WordPress.org Popularity Enrichment</strong>: Syncs active install counts for plugins to prioritize high-impact vulnerabilities on widely deployed software.</li>
@@ -157,19 +157,19 @@
     </div>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px;">
+<div class="s-c47be2f">
+    <div class="s-e03b406">
         <div>
-            <h3 style="font-size:20px;color:var(--text-primary);">SentinelWP v3.2.0</h3>
-            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Released: August 2026</p>
+            <h3 class="s-04eeb90">SentinelWP v3.2.0</h3>
+            <p class="s-bd72d77">Released: August 2026</p>
         </div>
-        <span class="badge" style="padding:6px 12px;font-size:12px;background:var(--bg-dark);color:var(--text-muted);">Superceded</span>
+        <span class="badge s-342db89">Superceded</span>
     </div>
 
-    <div style="display:flex;flex-direction:column;gap:24px;">
+    <div class="s-21e6428">
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">New Scanning Capabilities (Passive & Safe)</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">New Scanning Capabilities (Passive & Safe)</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>DNS Security Record Check (SPF & DMARC)</strong>: Performs passive audits using DNS-over-HTTPS (DoH) via Google DNS APIs to identify the absence or weakness of domain email security policies.</li>
                 <li><strong>Security Policy File (security.txt)</strong>: Verifies the presence of standard security contact paths adhering to RFC 9116 at <code>/.well-known/security.txt</code> and <code>/security.txt</code>.</li>
                 <li><strong>WordPress Core Vulnerability Lookup (OSV.dev)</strong>: Extends live CVE matching via OSV.dev to include the detected WordPress Core CMS version.</li>
@@ -179,74 +179,74 @@
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">Reporting & Interactive UI</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">Reporting & Interactive UI</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>CSV Export</strong>: Added a button to the Scan History view to download a complete CSV spreadsheet containing target domains, WordPress versions, detected plugins, and finding counts.</li>
                 <li><strong>Interactive Findings Detail View</strong>: Finding rows in the scan detail view are now clickable, expanding an inline drawer that displays the full description, remediation recommendations (formatted as code blocks), external reference links, and raw JSON metadata.</li>
             </ul>
         </div>
 
         <div>
-            <h4 style="font-size:15px;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">WHOIS Improvements</h4>
-            <ul style="padding-left:20px;line-height:1.8;font-size:13px;color:var(--text-primary);">
+            <h4 class="s-6857f5e">WHOIS Improvements</h4>
+            <ul class="s-54a8e1a">
                 <li><strong>Native WHOIS Client (Port 43)</strong>: Advanced handling and block-structured parsing for registrar and expiration dates across <code>.com</code>, <code>.it</code> and <code>.eu</code> domains, featuring error tolerance and fallback parsing.</li>
             </ul>
         </div>
     </div>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;">
-    <h3 style="font-size:16px;color:var(--text-primary);margin-bottom:12px;">Version History</h3>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+<div class="s-151eca7">
+    <h3 class="s-e8e1c7e">Version History</h3>
+    <table class="s-05e3218">
         <thead>
-            <tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--text-secondary);">
-                <th style="padding:10px 0;">Version</th>
-                <th style="padding:10px 0;">Release Date</th>
-                <th style="padding:10px 0;">Status</th>
-                <th style="padding:10px 0;">Key Change</th>
+            <tr class="s-1aec648">
+                <th class="s-4c62985">Version</th>
+                <th class="s-4c62985">Release Date</th>
+                <th class="s-4c62985">Status</th>
+                <th class="s-4c62985">Key Change</th>
             </tr>
         </thead>
         <tbody>
-            <tr style="border-bottom:1px solid var(--border);color:var(--text-primary);">
-                <td style="padding:10px 0;font-weight:600;color:var(--accent);">v3.4.0</td>
-                <td style="padding:10px 0;">August 2026</td>
-                <td style="padding:10px 0;"><span style="color:var(--success);">Current Stable</span></td>
-                <td style="padding:10px 0;">Enterprise Zero-Overlap PDF Engine, Numbered Page Footers, Interactive HTML &amp; Excel Reports, GUI API Keys</td>
+            <tr class="s-3cbd166">
+                <td class="s-4b1d0b5">v3.4.0</td>
+                <td class="s-4c62985">August 2026</td>
+                <td class="s-4c62985"><span class="s-5a45298">Current Stable</span></td>
+                <td class="s-4c62985">Enterprise Zero-Overlap PDF Engine, Numbered Page Footers, Interactive HTML &amp; Excel Reports, GUI API Keys</td>
             </tr>
-            <tr style="border-bottom:1px solid var(--border);color:var(--text-muted);">
-                <td style="padding:10px 0;font-weight:600;color:var(--text-secondary);">v3.3.0</td>
-                <td style="padding:10px 0;">August 2026</td>
-                <td style="padding:10px 0;">Superceded</td>
-                <td style="padding:10px 0;">WordPress Vulnerability Intelligence Pipeline, Wordfence v3, CISA KEV badges, version matcher</td>
+            <tr class="s-d8caf0e">
+                <td class="s-17c5f8b">v3.3.0</td>
+                <td class="s-4c62985">August 2026</td>
+                <td class="s-4c62985">Superceded</td>
+                <td class="s-4c62985">WordPress Vulnerability Intelligence Pipeline, Wordfence v3, CISA KEV badges, version matcher</td>
             </tr>
-            <tr style="border-bottom:1px solid var(--border);color:var(--text-muted);">
-                <td style="padding:10px 0;">v3.2.0</td>
-                <td style="padding:10px 0;">August 2026</td>
-                <td style="padding:10px 0;">Previous</td>
-                <td style="padding:10px 0;">DNS scanner, CSV export, interactive findings drawer, EOL and security.txt auditing</td>
+            <tr class="s-d8caf0e">
+                <td class="s-4c62985">v3.2.0</td>
+                <td class="s-4c62985">August 2026</td>
+                <td class="s-4c62985">Previous</td>
+                <td class="s-4c62985">DNS scanner, CSV export, interactive findings drawer, EOL and security.txt auditing</td>
             </tr>
-            <tr style="border-bottom:1px solid var(--border);color:var(--text-muted);">
-                <td style="padding:10px 0;">v3.1.0</td>
-                <td style="padding:10px 0;">June 2026</td>
-                <td style="padding:10px 0;">Archived</td>
-                <td style="padding:10px 0;">WHOIS scanner, registrar detection, db migration script</td>
+            <tr class="s-d8caf0e">
+                <td class="s-4c62985">v3.1.0</td>
+                <td class="s-4c62985">June 2026</td>
+                <td class="s-4c62985">Archived</td>
+                <td class="s-4c62985">WHOIS scanner, registrar detection, db migration script</td>
             </tr>
-            <tr style="border-bottom:1px solid var(--border);color:var(--text-muted);">
-                <td style="padding:10px 0;">v3.0.0</td>
-                <td style="padding:10px 0;">May 2026</td>
-                <td style="padding:10px 0;">Archived</td>
-                <td style="padding:10px 0;">Initial release, async scan engine, PDF reporting, SMTP alerts, setup wizard</td>
+            <tr class="s-d8caf0e">
+                <td class="s-4c62985">v3.0.0</td>
+                <td class="s-4c62985">May 2026</td>
+                <td class="s-4c62985">Archived</td>
+                <td class="s-4c62985">Initial release, async scan engine, PDF reporting, SMTP alerts, setup wizard</td>
             </tr>
         </tbody>
     </table>
 </div>
 
-<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-top:24px;">
-    <h3 style="font-size:16px;color:var(--text-primary);margin-bottom:12px;">Author Information</h3>
-    <p style="font-size:13px;color:var(--text-primary);line-height:1.6;">
+<div class="s-aaf1730">
+    <h3 class="s-e8e1c7e">Author Information</h3>
+    <p class="s-0797537">
         <strong>Author:</strong> Pietro Melillo<br>
-        <strong>Email:</strong> <a href="mailto:melillopietro@gmail.com" style="color:var(--accent);">melillopietro@gmail.com</a><br>
-        <strong>GitHub:</strong> <a href="https://github.com/melillopietro" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">github.com/melillopietro</a>
+        <strong>Email:</strong> <a class="s-a805525" href="mailto:melillopietro@gmail.com">melillopietro@gmail.com</a><br>
+        <strong>GitHub:</strong> <a class="s-dea29d3" href="https://github.com/melillopietro" target="_blank" rel="noopener noreferrer">github.com/melillopietro</a>
     </p>
 </div>
 {% endblock %}
