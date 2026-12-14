@@ -734,6 +734,13 @@ def init_db(force: bool = False):
             logger.warning("SQLite users tenant-scoped username migration skipped or failed: %s", exc)
 
     _migrate_users_per_tenant_username_unique()
+
+    # Simulated ticketing of earlier versions: mark its tickets legacy and
+    # disable its placeholder integrations (idempotent).
+    from core.integrations.ticketing import LEGACY_INTEGRATIONS_SQL, LEGACY_TICKETS_SQL
+    conn.execute(LEGACY_TICKETS_SQL)
+    conn.execute(LEGACY_INTEGRATIONS_SQL.format(false="0"))
+    conn.commit()
     safe_add_column("findings", "tenant_id", "TEXT DEFAULT 'default-tenant'")
     safe_add_column("findings", "asset_id", "TEXT")
     safe_add_column("findings", "fingerprint", "TEXT DEFAULT ''")

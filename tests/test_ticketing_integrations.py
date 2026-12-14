@@ -139,7 +139,7 @@ def test_jira_create_ticket_request(env):
         "SEC-9", "https://acme.atlassian.net/browse/SEC-9", "open")
     call = srv.find("POST", r"/rest/api/2/issue")[0]
     fields = call["json"]["fields"]
-    assert call["auth"] == ("bot@acme.io", TOKEN)
+    assert call["auth"] == (b"bot@acme.io", TOKEN.encode())
     assert call["allow_redirects"] is False
     assert fields["project"] == {"key": "SEC"} and fields["issuetype"] == {"name": "Bug"}
     assert fields["summary"].startswith("[SentinelWP] HIGH: Outdated plugin")
@@ -228,22 +228,45 @@ def test_jira_issue_key_cannot_alter_the_path(env):
 def test_servicenow_create_sync_close(env):
     integ = _snow(env, assignment_group="AppSec")
     srv = fake_servicenow(number="INC0010042", state="2")
+    group_id = "f" * 32
+    srv.on("GET", r"/api/now/table/sys_user_group", 200, {"result": [{"sys_id": group_id}]})
     adapter = ServiceNowIntegration(integ, session=srv)
     ref = adapter.create_ticket(env["finding"], target="https://shop.example.org")
-    body = srv.calls[0]["json"]
+    lookup, create = srv.calls[0], srv.calls[1]
+    assert lookup["params"]["sysparm_query"] == "name=AppSec"
+    body = create["json"]
     assert ref.external_ticket_id == "INC0010042"
     assert ref.external_url == f"https://acme.service-now.com/nav_to.do?uri=incident.do%3Fsys_id%3D{SYS_ID}"
     assert (body["urgency"], body["impact"]) == ("2", "1")
-    assert body["correlation_id"] == env["finding"].id and body["assignment_group"] == "AppSec"
-    assert srv.calls[0]["params"]["sysparm_input_display_value"] == "true"
+    assert body["correlation_id"] == env["finding"].id and body["assignment_group"] == group_id
+    # values, not display labels: urgency "2" must not be read as a label
+    assert "sysparm_input_display_value" not in create["params"]
 
     assert adapter.sync_ticket_status(ref) == "in_progress"
     assert srv.calls[-1]["params"]["sysparm_query"] == "number=INC0010042"
 
     adapter.close_ticket(ref, reason="Fixed")
     patch_call = srv.find("PATCH", rf"/api/now/table/incident/{SYS_ID}")[0]
-    assert patch_call["json"] == {"state": "6", "close_notes": "Fixed", "close_code": "Solved (Permanently)"}
+    assert patch_call["json"] == {"state": "6", "close_notes": "Fixed", "close_code": "Solution provided"}
     assert ref.status == "done"
+
+
+def test_servicenow_group_errors(env):
+    srv = fake_servicenow()
+    srv.on("GET", r"/api/now/table/sys_user_group", 200, {"result": []})
+    with pytest.raises(IntegrationError, match="not found"):
+        ServiceNowIntegration(_snow(env, assignment_group="Nobody"), session=srv).create_ticket(env["finding"])
+    with pytest.raises(IntegrationError, match="unsupported"):
+        ServiceNowIntegration(_snow(env, assignment_group="x^ORactive=true"), session=srv).create_ticket(env["finding"])
+    assert not srv.find("POST", r"/api/now/table/incident")
+
+
+def test_servicenow_custom_close_code(env):
+    srv = fake_servicenow()
+    adapter = ServiceNowIntegration(_snow(env, close_code="Solved (Permanently)"), session=srv)
+    ref = adapter.create_ticket(env["finding"])
+    adapter.close_ticket(ref)
+    assert srv.find("PATCH", rf"/api/now/table/incident/{SYS_ID}")[0]["json"]["close_code"] == "Solved (Permanently)"
 
 
 def test_servicenow_security_incident_states(env):
@@ -329,8 +352,9 @@ def test_create_ticket_route(env, server):
 def test_create_ticket_failure_stores_nothing(env, server):
     integ = _jira(env)
     server["server"] = FakeTicketServer().on("POST", r"/rest/api/2/issue", 503, {})
-    resp = _client(env).post(f"/finding/{env['finding'].id}/ticket", data={"integration_id": integ.id})
-    assert resp.status_code == 502
+    resp = _client(env).post(f"/finding/{env['finding'].id}/ticket", data={"integration_id": integ.id},
+                             follow_redirects=True)
+    assert resp.status_code == 200 and b"Could not create the AppSec Jira ticket" in resp.data
     assert repository.get_ticket_references_for_finding(env["finding"].id, tenant_id=env["tenant_id"]) == []
 
 
@@ -390,3 +414,171 @@ def test_disabled_integration_is_not_offered(env, server):
     assert resp.status_code == 404
     page = _client(env, role="analyst").get(f"/finding/{env['finding'].id}")
     assert b"No Jira or ServiceNow integration is enabled" in page.data
+
+
+# ------------------------------------------------- review follow-ups (regressions)
+
+def test_integration_policy_ignores_scanner_private_targets_flag(monkeypatch):
+    import scanners.base as sbase
+    monkeypatch.setattr(sbase, "ALLOW_PRIVATE_TARGETS", True)
+    monkeypatch.delenv("WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK", raising=False)
+    for internal in ("10.0.0.5", "192.168.1.10", "100.64.1.1", "fec0::1", "fd00::1"):
+        assert not integration_ip_allowed("jira.acme.io", ipaddress.ip_address(internal)), internal
+    monkeypatch.setenv("WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK", "true")
+    for internal in ("10.0.0.5", "100.64.1.1", "fec0::1"):
+        assert integration_ip_allowed("jira.acme.io", ipaddress.ip_address(internal)), internal
+
+
+def test_metadata_blocked_even_for_test_allowlist(monkeypatch):
+    monkeypatch.setenv("WSA_TEST_TARGET_ALLOWLIST", "jira.acme.io")
+    assert not integration_ip_allowed("jira.acme.io", ipaddress.ip_address("169.254.169.254"))
+
+
+class _BrokenBody(FakeTicketServer):
+    def __init__(self, exc):
+        super().__init__()
+        self.exc = exc
+
+    def request(self, *args, **kwargs):
+        exc = self.exc
+
+        class R:
+            status_code = 200
+
+            def iter_content(self, chunk_size=1):
+                raise exc
+                yield b""
+
+            def close(self):
+                pass
+        return R()
+
+
+@pytest.mark.parametrize("exc", [
+    __import__("requests").exceptions.ConnectionError("Read timed out."),
+    __import__("requests").exceptions.ChunkedEncodingError("broken"),
+    __import__("requests").exceptions.ContentDecodingError("bad gzip"),
+])
+def test_errors_while_reading_body_become_integration_errors(env, exc):
+    with pytest.raises(IntegrationError):
+        JiraIntegration(_jira(env), session=_BrokenBody(exc)).test_connection()
+
+
+def test_non_latin1_basic_password_is_sent_as_utf8(env):
+    import requests as rq
+    integ = _jira(env)
+    integ.secret_reference = encrypt_secret(integ.id, "pässwörd-€")
+    srv = fake_jira()
+    JiraIntegration(integ, session=srv).test_connection()
+    auth = srv.calls[0]["auth"]
+    prepared = rq.Request("GET", "https://acme.atlassian.net/", auth=auth).prepare()
+    assert prepared.headers["Authorization"].startswith("Basic ")
+
+
+def test_failed_auto_close_keeps_synced_status(env):
+    integ = _jira(env, auto_close=True)
+    ref = ticketing.create_ticket(repository, integ, env["finding"], session=fake_jira(key="SEC-101"))
+    srv = fake_jira(key="SEC-101", category="indeterminate")
+    srv.on("GET", r"/rest/api/2/issue/SEC-101/transitions", 200, {"transitions": []})  # no Done transition
+    finding = repository.get_finding(env["finding"].id, tenant_id=env["tenant_id"])
+    finding.status = "CLOSED"
+    with pytest.raises(IntegrationError, match="No Jira transition"):
+        ticketing.sync_ticket(repository, ref, integ, finding, session=srv)
+    stored = repository.get_ticket_reference(ref.id, tenant_id=env["tenant_id"])
+    assert stored.status == "in_progress" and stored.last_sync_at
+
+
+def test_one_broken_ticket_does_not_stop_the_sync(env, server):
+    integ = _jira(env)
+    first = ticketing.create_ticket(repository, integ, env["finding"])
+    other = Finding(scan_id=env["finding"].scan_id, tenant_id=env["tenant_id"], title="Second", severity=Severity.LOW)
+    repository.save_finding(other)
+    server["server"] = fake_jira(key="SEC-202")
+    second = ticketing.create_ticket(repository, integ, other)
+    srv = fake_jira(key="SEC-202", category="done")
+    srv.on("GET", r"/rest/api/2/issue/SEC-101", handler=lambda call: (_ for _ in ()).throw(RuntimeError("boom")))
+    server["server"] = srv
+    result = ticketing.sync_tenant_tickets(repository, env["tenant_id"])
+    assert result["failed"] == 1 and result["synced"] == 1
+    assert repository.get_ticket_reference(second.id, tenant_id=env["tenant_id"]).status == "done"
+    assert repository.get_ticket_reference(first.id, tenant_id=env["tenant_id"]).status == "open"
+
+
+def test_jira_close_sends_resolution_when_required(env):
+    integ = _jira(env, close_resolution="Fixed")
+    srv = fake_jira(key="SEC-8")
+    bodies = []
+
+    def transition(call):
+        bodies.append(call["json"])
+        if "fields" not in call["json"]:
+            return 400, {"errors": {"resolution": "Resolution is required."}}
+        return 204, None
+
+    srv.on("POST", r"/rest/api/2/issue/SEC-8/transitions", handler=transition)
+    adapter = JiraIntegration(integ, session=srv)
+    ref = adapter.create_ticket(env["finding"])
+    assert adapter.close_ticket(ref)
+    assert bodies[-1] == {"transition": {"id": "31"}, "fields": {"resolution": {"name": "Fixed"}}}
+
+
+def _legacy_setup(env):
+    """Integration + ticket as the simulated adapters of earlier versions left them."""
+    from core.models import TicketReference
+    placeholder = Integration(tenant_id=env["tenant_id"], type="jira", name="Primary Jira",
+                              config_reference={"url": "https://jira.internal.local", "project_key": "SEC"})
+    repository.create_integration(placeholder)
+    ref = TicketReference(tenant_id=env["tenant_id"], finding_id=env["finding"].id, integration_id=placeholder.id,
+                          external_ticket_id="SEC-48213", external_url="https://jira.internal.local/browse/SEC-48213",
+                          status="open")
+    repository.create_ticket_reference(ref)
+    return placeholder, ref
+
+
+def test_init_db_marks_simulated_tickets_legacy(env):
+    placeholder, ref = _legacy_setup(env)
+    real = _jira(env)
+    live = ticketing.create_ticket(repository, real, env["finding"], session=fake_jira(key="SEC-9"))
+    repository.init_db(force=True)
+    assert repository.get_ticket_reference(ref.id, tenant_id=env["tenant_id"]).status == "legacy"
+    assert not repository.get_integration(placeholder.id, tenant_id=env["tenant_id"]).enabled
+    assert repository.get_ticket_reference(live.id, tenant_id=env["tenant_id"]).status == "open"
+    assert repository.get_integration(real.id, tenant_id=env["tenant_id"]).enabled
+
+
+def test_legacy_tickets_are_never_synced_or_closed(env, server):
+    placeholder, ref = _legacy_setup(env)
+    repository.init_db(force=True)
+    # Even once an admin points the placeholder at a real Jira with a token and auto-close...
+    placeholder = repository.get_integration(placeholder.id, tenant_id=env["tenant_id"])
+    placeholder.enabled = True
+    placeholder.config_reference = {**placeholder.config_reference, "url": "https://acme.atlassian.net",
+                                    "auth_type": "bearer", "auto_close": True}
+    placeholder.secret_reference = encrypt_secret(placeholder.id, TOKEN)
+    repository.update_integration(placeholder)
+    finding = repository.get_finding(env["finding"].id, tenant_id=env["tenant_id"])
+    finding.status = "CLOSED"
+    repository.save_finding(finding)
+    assert ticketing.sync_tenant_tickets(repository, env["tenant_id"]) == {"synced": 0, "closed": 0, "failed": 0}
+    resp = _client(env).post(f"/finding/{finding.id}/ticket/{ref.id}/sync", follow_redirects=True)
+    assert b"simulated integration" in resp.data
+    assert server["server"].calls == []  # the real tracker was never contacted
+    page = _client(env).get(f"/finding/{finding.id}")
+    assert b"Legacy" in page.data
+
+
+def test_error_redirects_render_a_followable_page(env):
+    resp = _client(env).post(f"/finding/{env['finding'].id}/ticket", data={"integration_type": "jira"})
+    assert resp.status_code == 400
+    assert resp.headers["Location"].endswith(f"/finding/{env['finding'].id}")
+    assert b'http-equiv="refresh"' in resp.data and b"Redirecting..." not in resp.data
+
+
+def test_delete_confirmation_does_not_build_javascript_from_the_name(env):
+    integ = _jira(env)
+    integ.name = "'+alert(document.domain)+'"
+    repository.update_integration(integ)
+    page = _client(env).get("/settings?tab=integrations").data
+    assert b"confirm(this.dataset.confirm)" in page
+    assert b"confirm('Delete" not in page
+    assert b'data-confirm="Delete &#39;+alert(document.domain)+&#39;?' in page

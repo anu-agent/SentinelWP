@@ -8,7 +8,7 @@ Talks to the ServiceNow Table API (/api/now/table/<table>). Authentication:
 Configuration (Integration.config_reference):
   url (or instance_url), table (default "incident"; "sn_si_incident" for
   Security Incident Response), auth_type, username, assignment_group
-  (optional, name or sys_id), resolve_state, close_code, done_states,
+  (optional, name or sys_id), close_code, resolve_state, done_states,
   comment_field ("work_notes" default, or "comments").
 The credential is stored encrypted in Integration.secret_reference.
 """
@@ -34,13 +34,16 @@ from core.models import Finding, TicketReference
 TABLE_RE = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
 NUMBER_RE = re.compile(r"^[A-Za-z0-9_]{3,40}$")
 SYS_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+# Encoded-query metacharacters (^, =) are refused so a name cannot add conditions.
+GROUP_NAME_RE = re.compile(r"^[^\^=]{1,120}$")
 
 # Urgency / impact (1 = high, 3 = low) from the SentinelWP priority band.
 URGENCY_IMPACT = {"P1": ("1", "1"), "P2": ("2", "1"), "P3": ("2", "2"), "P4": ("3", "3")}
 
 # Per-table state defaults: open states, done states, state used to resolve.
 TABLE_STATES = {
-    "incident": {"open": {"1"}, "done": {"6", "7", "8"}, "resolve": "6", "close_code": "Solved (Permanently)"},
+    # "Solution provided" is the close code of current releases (older instances used "Solved (Permanently)").
+    "incident": {"open": {"1"}, "done": {"6", "7", "8"}, "resolve": "6", "close_code": "Solution provided"},
     "sn_si_incident": {"open": {"10"}, "done": {"3", "7"}, "resolve": "3", "close_code": "Resolved"},
 }
 
@@ -66,7 +69,7 @@ class ServiceNowIntegration(BaseTicketingIntegration):
             "open": defaults["open"],
             "done": {str(s) for s in done} if isinstance(done, list) and done else defaults["done"],
             "resolve": str(self.config.get("resolve_state") or defaults["resolve"]),
-            "close_code": self.config.get("close_code", defaults["close_code"]),
+            "close_code": (self.config.get("close_code") or "").strip() or defaults["close_code"],
         }
 
     def _normalize(self, state_value: str) -> str:
@@ -104,8 +107,7 @@ class ServiceNowIntegration(BaseTicketingIntegration):
         params = {"sysparm_fields": "sys_id,number,state"}
         group = (self.config.get("assignment_group") or "").strip()
         if group:
-            body["assignment_group"] = group
-            params["sysparm_input_display_value"] = "true"
+            body["assignment_group"] = self._group_sys_id(group)
         created = self.client.request("POST", f"/api/now/table/{self.table}", json_body=body, params=params) or {}
         result = created.get("result") or {}
         number, sys_id = result.get("number", ""), result.get("sys_id", "")
@@ -124,6 +126,21 @@ class ServiceNowIntegration(BaseTicketingIntegration):
             last_sync_at=now,
             created_at=now,
         )
+
+    def _group_sys_id(self, group: str) -> str:
+        """Accept a sys_id as is; resolve a group name to its sys_id."""
+        if SYS_ID_RE.match(group):
+            return group
+        if not GROUP_NAME_RE.match(group):
+            raise IntegrationError("The assignment group name contains unsupported characters.")
+        data = self.client.request(
+            "GET", "/api/now/table/sys_user_group",
+            params={"sysparm_query": f"name={group}", "sysparm_limit": "1", "sysparm_fields": "sys_id"},
+        ) or {}
+        rows = data.get("result") or []
+        if not rows or not SYS_ID_RE.match(rows[0].get("sys_id", "")):
+            raise IntegrationError(f"ServiceNow assignment group '{group}' was not found.")
+        return rows[0]["sys_id"]
 
     def _lookup(self, ticket_ref: TicketReference) -> dict:
         number = (ticket_ref.external_ticket_id or "").strip()

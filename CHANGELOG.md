@@ -22,6 +22,9 @@ All notable changes to SentinelWP are documented in this file.
 - `INSERT OR REPLACE` on parent tables replaced by UPSERT: re-saving a tenant no longer cascades deletes to its assets, audit log, API keys, etc.
 - PostgreSQL adapter: user management methods, `get_scan` with findings, `ensure_default_tenant`, asset monitoring/posture columns mapped in the ORM.
 - Duplicate business-unit codes rejected (409 / flash) instead of silently replacing the existing unit.
+- Page routes that answer a rejected form with a redirect and an error status (400/403/409) left the browser on a bare "Redirecting..." page; they now serve a page that forwards to the target, keeping the status code.
+- Stored XSS: user and integration names were placed inside the JavaScript of `confirm()` delete prompts; the text is now read from a `data-confirm` attribute.
+- Ticketing hardening after review: network errors while reading a response, and non-Latin-1 basic-auth passwords, no longer escape as HTTP 500; the integration address policy no longer inherits the scanners' `WSA_ALLOW_PRIVATE_TARGETS` (CGNAT and IPv6 site-local count as private); a failing auto-close keeps the freshly synced status; one broken ticket does not stop the tenant sync; Jira transitions resend with a resolution when the workflow requires it; ServiceNow assignment groups are resolved to a sys_id (urgency/impact were sent as display values) and the incident close code defaults to "Solution provided"; ticket errors redirect instead of answering 502; the create button is disabled after the first click.
 - Remediation verification (`POST /finding/<id>/verify`): no longer crashes with `NameError` (missing `ScanResult` import). It now re-scans the finding's asset or its source scan target instead of falling back to `https://example.com`. A disabled asset is refused instead of being auto-authorized, and the finding moves to `VERIFICATION_PENDING` only once the scan is actually dispatched.
 
 ### Added
@@ -34,6 +37,7 @@ All notable changes to SentinelWP are documented in this file.
   - `core.tasks.sync_ticket_status` now polls the trackers (every 15 minutes in Celery beat) instead of only touching `last_sync_at`.
   - Outbound calls: HTTPS only, no redirects, 1 MiB response cap, per-integration circuit breaker, connect-time SSRF guard (private networks behind `WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK`); audit events for ticket and integration changes.
   - Migration `011_integration_encrypted_credentials` widens `integrations.secret_reference` to `TEXT` on PostgreSQL.
+  - Tickets created by the earlier simulated adapters are marked `legacy` (SQLite at start-up, PostgreSQL migration `012_legacy_simulated_tickets`) and never synced or closed, so their invented keys cannot match real issues; the credential-less placeholder integrations are disabled.
 
 ### UI
 - Design system overhaul in `templates/base.html`: new dark/light tokens, theme-aware badges (`color-mix`), consistent inputs/selects with focus ring and custom arrow, button variants (`btn-ghost`, `btn-danger-ghost`), flash messages with icons and dismiss for `success`/`error`/`danger`/`warning`/`info`, uppercase table headers, accessible user menu, skip link, reduced-motion and print styles.

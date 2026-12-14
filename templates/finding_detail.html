@@ -329,8 +329,12 @@
                     <div class="fd-ticket-meta">Synced <span style="white-space:nowrap;">{{ t.last_sync_at|fmt_dt if t.last_sync_at else 'never' }}</span></div>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex:none;">
+                    {% if t.status == 'legacy' %}
+                    <span class="badge badge-secondary" title="Created by the simulated integration of an earlier version; it does not exist in the tracker.">Legacy</span>
+                    {% else %}
                     <span class="badge {% if t.status == 'done' %}badge-success{% elif t.status == 'in_progress' %}badge-warning{% else %}badge-info{% endif %}">{{ t.status|replace('_', ' ')|title }}</span>
-                    {% if can_write and t.integration_id in enabled_integration_ids %}
+                    {% endif %}
+                    {% if can_write and t.status != 'legacy' and t.integration_id in enabled_integration_ids %}
                     <form method="POST" action="{{ url_for('sync_ticket_route', finding_id=finding.id, ticket_id=t.id) }}" style="margin:0;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-ghost btn-sm" title="Refresh status" aria-label="Refresh status of {{ t.external_ticket_id }}">
@@ -346,7 +350,8 @@
             {% endif %}
             {% if can_write %}
             {% if ticketing_integrations %}
-            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" class="fd-ticket-form">
+            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" class="fd-ticket-form"
+                  onsubmit="var b=this.querySelector('button[type=submit]'); if (b.disabled) return false; b.disabled=true; b.textContent='Creating\u2026';">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label for="fd-ticket-integration" class="sr-only">Integration</label>
                 <select id="fd-ticket-integration" name="integration_id">

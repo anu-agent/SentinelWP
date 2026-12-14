@@ -8,11 +8,11 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from core.integrations.base import AUTH_TYPES, TICKET_DONE, BaseTicketingIntegration
+from core.integrations.base import AUTH_TYPES, LIVE_TICKET_STATES, TICKET_LEGACY, BaseTicketingIntegration
 from core.integrations.http import IntegrationError, normalize_base_url
 from core.integrations.jira import PROJECT_KEY_RE, JiraIntegration
 from core.integrations.secrets import encrypt_secret, is_encrypted
-from core.integrations.servicenow import TABLE_RE, ServiceNowIntegration
+from core.integrations.servicenow import GROUP_NAME_RE, SYS_ID_RE, TABLE_RE, ServiceNowIntegration
 from core.lifecycle import FindingStatus
 from core.models import Finding, Integration, TicketReference
 
@@ -71,12 +71,17 @@ def build_integration(form, *, tenant_id: str, existing: Optional[Integration] =
         cfg["project_key"] = project_key
         cfg["issue_type"] = (form.get("issue_type") or "Bug").strip()[:60] or "Bug"
         cfg["close_transition"] = (form.get("close_transition") or "").strip()[:60]
+        cfg["close_resolution"] = (form.get("close_resolution") or "").strip()[:60]
     else:
         table = (form.get("table") or "incident").strip().lower()
         if not TABLE_RE.match(table):
             raise IntegrationError("Enter a valid ServiceNow table name (e.g. incident).")
         cfg["table"] = table
-        cfg["assignment_group"] = (form.get("assignment_group") or "").strip()[:120]
+        group = (form.get("assignment_group") or "").strip()[:120]
+        if group and not (SYS_ID_RE.match(group) or GROUP_NAME_RE.match(group)):
+            raise IntegrationError("The assignment group may not contain ^ or =.")
+        cfg["assignment_group"] = group
+        cfg["close_code"] = (form.get("close_code") or "").strip()[:80]
     cfg["auto_close"] = form.get("auto_close") in ("1", "on", "true", "yes")
 
     secret = (form.get("secret") or "").strip()
@@ -117,7 +122,7 @@ def _target_for(repository, finding: Finding) -> str:
 def open_ticket_for(repository, integration: Integration, finding: Finding) -> Optional[TicketReference]:
     """Return the finding's live ticket on this integration, if any."""
     for ref in repository.get_ticket_references_for_finding(finding.id, tenant_id=finding.tenant_id):
-        if ref.integration_id == integration.id and ref.status != TICKET_DONE:
+        if ref.integration_id == integration.id and ref.status in LIVE_TICKET_STATES:
             return ref
     return None
 
@@ -134,36 +139,64 @@ def sync_ticket(repository, ref: TicketReference, integration: Integration,
                 finding: Optional[Finding] = None, session=None) -> dict:
     """
     Refresh one ticket's status; when the integration has auto_close and the
-    finding is resolved, close the ticket. Returns what happened.
+    finding is resolved, close the ticket. The refreshed status is saved before
+    the close is attempted, so a failing close does not lose it.
     """
+    if ref.status == TICKET_LEGACY:
+        raise IntegrationError(
+            f"{ref.external_ticket_id} was created by the simulated integration of an earlier version "
+            "and does not exist in the tracker."
+        )
     adapter = get_adapter(integration, session=session)
     adapter.sync_ticket_status(ref)
+    repository.update_ticket_reference(ref)
     closed = False
     auto_close = bool((integration.config_reference or {}).get("auto_close"))
-    if auto_close and ref.status != TICKET_DONE and finding and finding.status in RESOLVED_FINDING_STATES:
+    if auto_close and ref.status in LIVE_TICKET_STATES and finding and finding.status in RESOLVED_FINDING_STATES:
         adapter.close_ticket(ref, reason=f"SentinelWP: finding is {finding.status.replace('_', ' ').lower()}.")
+        repository.update_ticket_reference(ref)
         closed = True
-    repository.update_ticket_reference(ref)
     return {"status": ref.status, "closed": closed}
 
 
 def sync_tenant_tickets(repository, tenant_id: str, session=None) -> dict:
-    """Sync every ticket not yet done on the tenant's enabled ticketing integrations."""
+    """Sync every open or in-progress ticket on the tenant's enabled ticketing integrations."""
     integrations = {i.id: i for i in list_ticketing_integrations(repository, tenant_id, enabled_only=True)}
     result = {"synced": 0, "closed": 0, "failed": 0}
     if not integrations:
         return result
     for ref in repository.list_ticket_references(tenant_id):
         integ = integrations.get(ref.integration_id)
-        if integ is None or ref.status == TICKET_DONE:
+        if integ is None or ref.status not in LIVE_TICKET_STATES:
             continue
-        finding = repository.get_finding(ref.finding_id, tenant_id=tenant_id)
         try:
+            finding = repository.get_finding(ref.finding_id, tenant_id=tenant_id)
             outcome = sync_ticket(repository, ref, integ, finding, session=session)
         except IntegrationError as exc:
             result["failed"] += 1
             logger.warning("Ticket sync failed for %s (%s): %s", ref.external_ticket_id, integ.type, exc)
             continue
+        except Exception:
+            # One broken ticket must not stop the others.
+            result["failed"] += 1
+            logger.exception("Unexpected error syncing ticket %s", ref.external_ticket_id)
+            continue
         result["synced"] += 1
         result["closed"] += int(outcome["closed"])
     return result
+
+
+# Ticketing integrations without an encrypted credential can only come from the
+# simulated adapters of earlier versions (the real ones refuse to save without
+# one). Their tickets were never created in a tracker.
+LEGACY_TICKETS_SQL = (
+    "UPDATE ticket_references SET status = 'legacy' "
+    "WHERE status <> 'legacy' AND integration_id IN ("
+    "SELECT id FROM integrations WHERE type IN ('jira', 'servicenow') "
+    "AND (secret_reference IS NULL OR secret_reference NOT LIKE 'enc:v1:%'))"
+)
+LEGACY_INTEGRATIONS_SQL = (
+    "UPDATE integrations SET enabled = {false} "
+    "WHERE type IN ('jira', 'servicenow') "
+    "AND (secret_reference IS NULL OR secret_reference NOT LIKE 'enc:v1:%')"
+)

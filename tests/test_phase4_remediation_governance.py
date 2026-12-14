@@ -563,7 +563,7 @@ class TestPhase4ComprehensiveGovernance(unittest.TestCase):
         self.assertEqual(ticket_ref.external_ticket_id, "SEC-4242")
         self.assertEqual(ticket_ref.external_url, "https://jira.enterprise.com/browse/SEC-4242")
         create = server.find("POST", r"/rest/api/2/issue")[0]
-        self.assertEqual(create["auth"], ("bot@enterprise.com", token))
+        self.assertEqual(create["auth"], (b"bot@enterprise.com", token.encode()))
         self.assertEqual(create["json"]["fields"]["priority"], {"name": "Highest"})
 
         # Update (comment + status refresh) and close

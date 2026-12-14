@@ -35,10 +35,15 @@
         <input id="ig-it-{{ integ.id if integ else 'new' }}" type="text" name="issue_type" maxlength="60"
                value="{{ cfg.get('issue_type', 'Bug') }}">
     </div>
-    <div class="form-group ig-span-2" data-for="jira" {% if itype != 'jira' %}hidden{% endif %}>
+    <div class="form-group" data-for="jira" {% if itype != 'jira' %}hidden{% endif %}>
         <label for="ig-ct-{{ integ.id if integ else 'new' }}">Close transition <span class="ig-opt">optional</span></label>
         <input id="ig-ct-{{ integ.id if integ else 'new' }}" type="text" name="close_transition" maxlength="60"
                value="{{ cfg.get('close_transition', '') }}" placeholder="Default: first transition to a Done status">
+    </div>
+    <div class="form-group" data-for="jira" {% if itype != 'jira' %}hidden{% endif %}>
+        <label for="ig-cr-{{ integ.id if integ else 'new' }}">Close resolution <span class="ig-opt">optional</span></label>
+        <input id="ig-cr-{{ integ.id if integ else 'new' }}" type="text" name="close_resolution" maxlength="60"
+               value="{{ cfg.get('close_resolution', '') }}" placeholder="Done (sent only if the workflow requires it)">
     </div>
 
     <div class="form-group" data-for="servicenow" {% if itype != 'servicenow' %}hidden{% endif %}>
@@ -51,6 +56,11 @@
         <label for="ig-ag-{{ integ.id if integ else 'new' }}">Assignment group <span class="ig-opt">optional</span></label>
         <input id="ig-ag-{{ integ.id if integ else 'new' }}" type="text" name="assignment_group" maxlength="120"
                value="{{ cfg.get('assignment_group', '') }}" placeholder="Group name or sys_id">
+    </div>
+    <div class="form-group ig-span-2" data-for="servicenow" {% if itype != 'servicenow' %}hidden{% endif %}>
+        <label for="ig-cc-{{ integ.id if integ else 'new' }}">Close code <span class="ig-opt">optional</span></label>
+        <input id="ig-cc-{{ integ.id if integ else 'new' }}" type="text" name="close_code" maxlength="80"
+               value="{{ cfg.get('close_code', '') }}" placeholder="Default: Solution provided (incident) / Resolved (security incident)">
     </div>
 
     <div class="form-group">

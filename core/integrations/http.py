@@ -34,7 +34,6 @@ from scanners.safe_http import (
     GuardedHTTPSConnectionPool,
     _is_metadata,
     _test_allowlist,
-    ip_allowed_for_host,
 )
 
 logger = logging.getLogger("sentinelwp.integrations.http")
@@ -58,18 +57,35 @@ def private_network_allowed() -> bool:
     return os.getenv("WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK", "false").strip().lower() in ("1", "true", "yes")
 
 
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+_SITE_LOCAL_V6 = ipaddress.ip_network("fec0::/10")
+
+
+def _is_internal(ip) -> bool:
+    """Private-network ranges an on-premise tracker may legitimately live in."""
+    if ip.version == 4:
+        return ip.is_private or ip in _CGNAT
+    return ip.is_private or ip in _SITE_LOCAL_V6
+
+
 def integration_ip_allowed(host: str, ip) -> bool:
-    """Address policy for integration endpoints (see module docstring)."""
+    """
+    Address policy for integration endpoints (see module docstring). It is
+    independent of the scanner setting WSA_ALLOW_PRIVATE_TARGETS: allowing
+    scans of internal hosts must not open them to tenant-configured URLs.
+    """
+    if _is_metadata(ip):
+        return False
     allow = _test_allowlist()
     if allow and host.lower().strip("[]") in allow:
         return True
-    mapped = getattr(ip, "ipv4_mapped", None)
-    target = mapped or ip
-    if _is_metadata(ip) or target.is_loopback or target.is_link_local or target.is_multicast or target.is_unspecified:
+    target = getattr(ip, "ipv4_mapped", None) or ip
+    if (target.is_loopback or target.is_link_local or target.is_multicast
+            or target.is_unspecified or target.is_reserved):
         return False
-    if private_network_allowed() and target.is_private:
-        return True
-    return ip_allowed_for_host(host, ip)
+    if _is_internal(target):
+        return private_network_allowed()
+    return target.is_global
 
 
 class _IntegrationHTTPConnection(GuardedHTTPConnection):
@@ -172,6 +188,12 @@ class IntegrationHTTPClient:
                 method, url, auth=self.auth, headers=headers, allow_redirects=False,
                 timeout=(CONNECT_TIMEOUT, READ_TIMEOUT), stream=True, **kwargs,
             )
+            try:
+                body = _read_capped(resp)
+            finally:
+                resp.close()
+        except IntegrationError:
+            raise
         except requests.exceptions.SSLError as exc:
             raise IntegrationError("TLS certificate verification failed for the integration server.") from exc
         except requests.exceptions.Timeout as exc:
@@ -183,10 +205,9 @@ class IntegrationHTTPClient:
                     "set WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK=true."
                 ) from exc
             raise IntegrationError("Could not connect to the integration server.") from exc
-        try:
-            body = _read_capped(resp)
-        finally:
-            resp.close()
+        except requests.exceptions.RequestException as exc:
+            # Broken chunked encoding, undecodable content, invalid header values...
+            raise IntegrationError("The connection to the integration server failed.") from exc
         if resp.status_code >= 500:
             # Counted by the circuit breaker; 4xx are configuration problems, not outages.
             raise IntegrationError(f"The integration server failed (HTTP {resp.status_code}).", resp.status_code)

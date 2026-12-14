@@ -9,7 +9,9 @@ both serve. Authentication:
 Configuration (Integration.config_reference):
   url, project_key, issue_type (default "Bug"), auth_type, username,
   close_transition (optional transition name; default: first transition
-  leading to a "done" status), labels (optional list, default ["sentinelwp"]).
+  leading to a "done" status), close_resolution (sent only when the workflow
+  requires a resolution; default "Done"), labels (optional list, default
+  ["sentinelwp"]).
 The credential is stored encrypted in Integration.secret_reference.
 """
 from __future__ import annotations
@@ -145,9 +147,16 @@ class JiraIntegration(BaseTicketingIntegration):
         if not chosen or not chosen.get("id"):
             target = f"'{self.config.get('close_transition')}'" if wanted else "a done status"
             raise IntegrationError(f"No Jira transition to {target} is available for {ticket_ref.external_ticket_id}.")
-        self.client.request(
-            "POST", self._issue_path(ticket_ref, "/transitions"), json_body={"transition": {"id": str(chosen["id"])}}
-        )
+        body = {"transition": {"id": str(chosen["id"])}}
+        try:
+            self.client.request("POST", self._issue_path(ticket_ref, "/transitions"), json_body=body)
+        except IntegrationError as exc:
+            # Workflows whose Done screen requires a resolution reject the bare transition.
+            if exc.status_code != 400 or "resolution" not in str(exc).lower():
+                raise
+            resolution = (self.config.get("close_resolution") or "Done").strip()
+            body["fields"] = {"resolution": {"name": resolution}}
+            self.client.request("POST", self._issue_path(ticket_ref, "/transitions"), json_body=body)
         if reason:
             try:
                 self.add_comment(ticket_ref, reason)

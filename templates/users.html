@@ -51,7 +51,7 @@
     <td><span class="badge {% if u.status.value == 'active' or u.status == 'active' %}badge-low{% else %}badge-medium{% endif %}">{{ u.status.value if u.status.value is defined else u.status }}</span></td>
     <td style="color:var(--text-muted);font-size:12px;">{{ u.created_at[:10] }}</td>
     <td>
-        <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" style="display:inline;" onsubmit="return confirm('Delete user {{ u.username }}?')">
+        <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" style="display:inline;" data-confirm="Delete user {{ u.username }}?" onsubmit="return confirm(this.dataset.confirm)">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
         </form>

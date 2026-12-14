@@ -17,6 +17,7 @@ from flask import (
     session, flash, jsonify, send_file, abort, g, Response
 )
 import io
+from markupsafe import escape
 
 from core.logging_config import configure_logging
 configure_logging(service_name="sentinelwp-web")
@@ -255,6 +256,27 @@ def _revalidate_session():
         # Sessions issued before credential binding existed: bind them now.
         _bind_session_to_user(user)
     return None
+
+
+@app.after_request
+def follow_redirects_on_error(response):
+    """
+    Page routes report a rejected form with flash() + redirect(...) and an
+    error status (400/403/409). Browsers only follow Location on 3xx, so the
+    user was left on Werkzeug's bare "Redirecting..." page. Keep the status
+    (clients and tests rely on it) but serve a page that sends the browser on
+    to the target, where the flash message explains the error.
+    """
+    location = response.headers.get("Location")
+    if response.status_code >= 400 and location and not request.path.startswith("/api/"):
+        target = escape(location)
+        response.set_data(
+            "<!doctype html><html lang=en><meta charset=utf-8>"
+            f'<meta http-equiv="refresh" content="0;url={target}"><title>SentinelWP</title>'
+            f'<p>Continue to <a href="{target}">{target}</a>.</p></html>'
+        )
+        response.mimetype = "text/html"
+    return response
 
 
 @app.after_request
@@ -2465,7 +2487,7 @@ def test_ticketing_integration(integration_id):
     except IntegrationError as exc:
         _audit_ticketing(tenant_id, "integration_test", "integration", integ.id, result="failure", error=str(exc))
         flash(f"{integ.name}: connection failed. {exc}", "error")
-        return _integrations_tab(), 502
+        return _integrations_tab()
     _audit_ticketing(tenant_id, "integration_test", "integration", integ.id)
     flash(f"{integ.name}: {message}.", "success")
     return _integrations_tab()
@@ -3581,7 +3603,7 @@ def create_ticket_route(finding_id):
         _audit_ticketing(tenant_id, "ticket_create_failed", "finding", finding.id, result="failure",
                          integration_id=integ.id, integration_type=integ.type, error=str(exc))
         flash(f"Could not create the {integ.name} ticket: {exc}", "error")
-        return back, 502
+        return back
 
     _audit_ticketing(tenant_id, "ticket_created", "finding", finding.id, integration_id=integ.id,
                      integration_type=integ.type, external_ticket_id=ref.external_ticket_id)
@@ -3606,7 +3628,7 @@ def sync_ticket_route(finding_id, ticket_id):
         outcome = ticketing.sync_ticket(repository, ref, integ, finding)
     except IntegrationError as exc:
         flash(f"Could not refresh {ref.external_ticket_id}: {exc}", "error")
-        return back, 502
+        return back
     if outcome["closed"]:
         _audit_ticketing(tenant_id, "ticket_closed", "finding", finding.id, integration_id=integ.id,
                          external_ticket_id=ref.external_ticket_id)

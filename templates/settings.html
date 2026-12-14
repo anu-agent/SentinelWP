@@ -314,7 +314,8 @@
                     </form>
                     {% endif %}
                     <form method="POST" action="{{ url_for('delete_ticketing_integration', integration_id=integ.id) }}"
-                          onsubmit="return confirm('Delete {{ integ.name|e }}? Links to its tickets are removed from SentinelWP; the tickets themselves are not deleted.');">
+                          data-confirm="Delete {{ integ.name }}? Links to its tickets are removed from SentinelWP; the tickets themselves are not deleted."
+                          onsubmit="return confirm(this.dataset.confirm);">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
                     </form>

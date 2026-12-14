@@ -15,6 +15,10 @@ from core.models import Finding, Integration, TicketReference
 TICKET_OPEN = "open"
 TICKET_IN_PROGRESS = "in_progress"
 TICKET_DONE = "done"
+# Tickets created by the simulated adapters of earlier versions: they do not
+# exist in the tracker and are never synced or closed.
+TICKET_LEGACY = "legacy"
+LIVE_TICKET_STATES = (TICKET_OPEN, TICKET_IN_PROGRESS)
 
 AUTH_TYPES = ("basic", "bearer")
 SUMMARY_MAX = 250
@@ -92,7 +96,8 @@ class BaseTicketingIntegration(ABC):
                 username = (self.config.get("username") or "").strip()
                 if not username:
                     raise IntegrationError("A username is required for basic authentication.")
-                auth = (username, credential)
+                # UTF-8 per RFC 7617; requests would otherwise encode str as Latin-1 and fail on e.g. "€".
+                auth = (username.encode("utf-8"), credential.encode("utf-8"))
             else:
                 raise IntegrationError(f"Unsupported authentication type: {auth_type}.")
             self._client = IntegrationHTTPClient(
