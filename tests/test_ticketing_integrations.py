@@ -579,6 +579,8 @@ def test_delete_confirmation_does_not_build_javascript_from_the_name(env):
     integ.name = "'+alert(document.domain)+'"
     repository.update_integration(integ)
     page = _client(env).get("/settings?tab=integrations").data
-    assert b"confirm(this.dataset.confirm)" in page
+    # The confirmation text lives in data-confirm and is read by static/js/app.js;
+    # no inline handler is emitted at all.
+    assert b"onsubmit=" not in page
     assert b"confirm('Delete" not in page
     assert b'data-confirm="Delete &#39;+alert(document.domain)+&#39;?' in page

@@ -38,7 +38,7 @@ from core.db.repositories.scheduler_repo import SchedulerRepository
 from core.db.repositories.outbox_repo import OutboxRepository
 from core.db.repositories.governance_repo import GovernanceRepository
 from core.db.models import (
-    FindingModel, ScanModel,
+    AssetModel, FindingModel, ScanModel,
     DataQualityIssueModel, DiscoveredAssetModel, TechnologyObservationModel, SavedViewModel,
     IntelSyncStatusModel
 )
@@ -402,11 +402,40 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
         filters: Optional[dict] = None,
         page: int = 1,
         page_size: int = 50,
+        sort: Optional[str] = None,
+        direction: Optional[str] = None,
     ) -> Tuple[List[Finding], int]:
         with session_scope() as session:
             return FindingRepository(session).list_findings(
-                tenant_id, filters=filters, page=page, page_size=page_size
+                tenant_id, filters=filters, page=page, page_size=page_size,
+                sort=sort, direction=direction,
             )
+
+    def count_findings_by(self, tenant_id: str, column: str, filters: Optional[dict] = None) -> Dict[str, int]:
+        with session_scope() as session:
+            return FindingRepository(session).count_findings_by(tenant_id, column, filters=filters)
+
+    def get_finding_titles(self, tenant_id: str, finding_ids) -> Dict[str, str]:
+        ids = [f for f in dict.fromkeys(finding_ids or []) if f]
+        if not ids:
+            return {}
+        with session_scope() as session:
+            rows = session.execute(
+                select(FindingModel.id, FindingModel.title)
+                .where(FindingModel.tenant_id == tenant_id, FindingModel.id.in_(ids))
+            ).all()
+            return {r[0]: (r[1] or "Untitled finding") for r in rows}
+
+    def get_asset_labels(self, tenant_id: str, asset_ids) -> Dict[str, str]:
+        ids = [a for a in dict.fromkeys(asset_ids or []) if a]
+        if not ids:
+            return {}
+        with session_scope() as session:
+            rows = session.execute(
+                select(AssetModel.id, AssetModel.display_name, AssetModel.hostname, AssetModel.canonical_url)
+                .where(AssetModel.tenant_id == tenant_id, AssetModel.id.in_(ids))
+            ).all()
+            return {r[0]: (r[1] or r[2] or r[3] or r[0]) for r in rows}
 
     def delete_finding(self, finding_id: str, tenant_id: Optional[str] = None) -> bool:
         with session_scope() as session:
@@ -1266,12 +1295,13 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
                     SUM(CASE WHEN f.priority_band = 'P2' THEN 1 ELSE 0 END) as open_p2,
                     SUM(CASE WHEN f.kev IS TRUE THEN 1 ELSE 0 END) as open_kev,
                     SUM(CASE WHEN f.sla_status = 'BREACHED' THEN 1 ELSE 0 END) as sla_breaches,
-                    SUM(CASE WHEN f.status = 'ACCEPTED' THEN 1 ELSE 0 END) as risk_accepted,
+                    SUM(CASE WHEN f.status = 'RISK_ACCEPTED' THEN 1 ELSE 0 END) as risk_accepted,
                     SUM(CASE WHEN f.assigned_to_user_id IS NULL OR f.assigned_to_user_id = '' THEN 1 ELSE 0 END) as unassigned_findings,
-                    SUM(CASE WHEN f.finding_confidence IN ('HIGH', 'CONFIRMED') THEN 1 ELSE 0 END) as high_confidence_findings
+                    SUM(CASE WHEN f.finding_confidence IN ('HIGH', 'CONFIRMED') THEN 1 ELSE 0 END) as high_confidence_findings,
+                    SUM(CASE WHEN lower(COALESCE(f.severity, '')) = 'critical' THEN 1 ELSE 0 END) as open_critical
                 FROM findings f
-                JOIN assets a ON f.asset_id = a.id
-                {finding_filter} AND f.status NOT IN ('RESOLVED', 'CLOSED', 'FALSE_POSITIVE')
+                LEFT JOIN assets a ON f.asset_id = a.id
+                {finding_filter} AND f.status NOT IN ('RESOLVED', 'CLOSED', 'FALSE_POSITIVE', 'VERIFIED', 'REMEDIATED')
             """), f_params).fetchone()
 
             candidate_row = session.execute(text(
@@ -1290,6 +1320,8 @@ class PostgresqlOperationalAdapter(OperationalBackendAdapter):
                 "open_p1": (finding_row[1] or 0) if finding_row else 0,
                 "open_p2": (finding_row[2] or 0) if finding_row else 0,
                 "open_kev": (finding_row[3] or 0) if finding_row else 0,
+                "open_critical": (finding_row[8] or 0) if finding_row else 0,
+                "open_findings": (finding_row[0] or 0) if finding_row else 0,
                 "sla_breaches": (finding_row[4] or 0) if finding_row else 0,
                 "risk_accepted": (finding_row[5] or 0) if finding_row else 0,
                 "unassigned_findings": (finding_row[6] or 0) if finding_row else 0,

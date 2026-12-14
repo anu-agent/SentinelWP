@@ -334,14 +334,16 @@ def test_technologies_filters(client):
     assert "No technologies recorded yet" not in empty_filtered
 
 
-def test_app_favicon_and_csp_allow_fonts(client):
+def test_app_favicon_and_csp_first_party_only(client):
     fav = client.get("/favicon.ico")
     assert fav.status_code == 200
     assert fav.content_type.startswith("image/svg+xml")
     page = client.get("/assets?tab=technologies")
     csp = page.headers.get("Content-Security-Policy", "")
-    assert "https://fonts.googleapis.com" in csp
-    assert "https://fonts.gstatic.com" in csp
+    # Fonts fall back to the system stack; no third-party font or script hosts.
+    assert "fonts.googleapis.com" not in csp
+    assert "fonts.gstatic.com" not in csp
+    assert "font-src 'self' data:" in csp
 
 
 def test_technologies_drill_down_known_and_unknown_version(client):

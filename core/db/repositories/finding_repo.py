@@ -5,11 +5,14 @@ import logging
 from typing import Optional, List, Tuple, Dict, Any
 from datetime import datetime, timezone
 import html
-from sqlalchemy import select, and_, or_, delete, func
+from sqlalchemy import select, and_, or_, delete, func, case
 from sqlalchemy.orm import Session
 from core.models import (
     Finding, FindingObservation, FindingHistory, FindingComment,
     Severity
+)
+from core.finding_query import (
+    GROUPABLE_COLUMNS, SEVERITY_RANK, URGENT_PRIORITY_BAND, URGENT_SEVERITIES, normalize_sort,
 )
 from core.lifecycle import FindingStatus, OptimisticLockError
 from core.db.models import (
@@ -165,28 +168,31 @@ class FindingRepository:
         stmt = stmt.order_by(FindingModel.priority_score.desc(), FindingModel.severity, FindingModel.created_at.desc())
         return [self._to_domain(m) for m in self.session.execute(stmt).scalars().all()]
 
-    def list_findings(
-        self,
-        tenant_id: str,
-        filters: Optional[dict] = None,
-        page: int = 1,
-        page_size: int = 50,
-    ) -> Tuple[List[Finding], int]:
+    @staticmethod
+    def _filter_conditions(tenant_id: str, filters: Optional[dict]) -> list:
         filters = filters or {}
         conditions = [FindingModel.tenant_id == tenant_id]
 
         if filters.get("status"):
-            conditions.append(FindingModel.status == filters["status"].upper().strip())
+            conditions.append(FindingModel.status == str(filters["status"]).upper().strip())
         if filters.get("severity"):
-            conditions.append(FindingModel.severity == filters["severity"].lower().strip())
+            conditions.append(FindingModel.severity == str(filters["severity"]).lower().strip())
         if filters.get("priority_band"):
-            conditions.append(FindingModel.priority_band == filters["priority_band"].upper().strip())
+            conditions.append(FindingModel.priority_band == str(filters["priority_band"]).upper().strip())
         if filters.get("sla_status"):
-            conditions.append(FindingModel.sla_status == filters["sla_status"].upper().strip())
+            conditions.append(FindingModel.sla_status == str(filters["sla_status"]).upper().strip())
         if filters.get("asset_id"):
             conditions.append(FindingModel.asset_id == filters["asset_id"])
         if filters.get("kev") is not None:
             conditions.append(FindingModel.kev == bool(filters["kev"]))
+        if filters.get("exclude_statuses"):
+            conditions.append(FindingModel.status.notin_([str(x).upper() for x in filters["exclude_statuses"]]))
+        if filters.get("urgent"):
+            conditions.append(or_(
+                FindingModel.severity.in_(URGENT_SEVERITIES),
+                FindingModel.priority_band == URGENT_PRIORITY_BAND,
+                FindingModel.kev.is_(True),
+            ))
         if filters.get("search"):
             s = f"%{filters['search']}%"
             conditions.append(
@@ -196,22 +202,68 @@ class FindingRepository:
                     FindingModel.description.ilike(s)
                 )
             )
+        if filters.get("created_after"):
+            conditions.append(FindingModel.created_at >= str(filters["created_after"]))
+        if filters.get("category"):
+            conditions.append(func.lower(FindingModel.category) == str(filters["category"]).lower())
+        return conditions
 
-        # Count total matching
+    @staticmethod
+    def _order_by(sort: Optional[str], direction: Optional[str]) -> list:
+        key, d = normalize_sort(sort, direction)
+
+        def _dir(col):
+            return col.asc() if d == "asc" else col.desc()
+
+        if key == "severity":
+            rank = case(
+                *[(FindingModel.severity == k, v) for k, v in SEVERITY_RANK.items()], else_=0
+            )
+            return [_dir(rank), FindingModel.priority_score.desc(), FindingModel.created_at.desc(), FindingModel.id.asc()]
+        if key == "sla":
+            missing = case(
+                (or_(FindingModel.sla_due_at.is_(None), FindingModel.sla_due_at == ""), 1), else_=0
+            )
+            return [missing.asc(), _dir(FindingModel.sla_due_at), FindingModel.priority_score.desc(), FindingModel.id.asc()]
+        if key == "discovered":
+            return [_dir(FindingModel.created_at), FindingModel.id.asc()]
+        return [_dir(FindingModel.priority_score), FindingModel.created_at.desc(), FindingModel.id.asc()]
+
+    def list_findings(
+        self,
+        tenant_id: str,
+        filters: Optional[dict] = None,
+        page: int = 1,
+        page_size: int = 50,
+        sort: Optional[str] = None,
+        direction: Optional[str] = None,
+    ) -> Tuple[List[Finding], int]:
+        conditions = self._filter_conditions(tenant_id, filters)
+
         count_stmt = select(func.count(FindingModel.id)).where(and_(*conditions))
         total_count = self.session.execute(count_stmt).scalar() or 0
 
-        # Query page
         offset = max(0, (page - 1) * page_size)
         query_stmt = (
             select(FindingModel)
             .where(and_(*conditions))
-            .order_by(FindingModel.priority_score.desc(), FindingModel.created_at.desc())
+            .order_by(*self._order_by(sort, direction))
             .offset(offset)
             .limit(page_size)
         )
         models = self.session.execute(query_stmt).scalars().all()
         return [self._to_domain(m) for m in models], total_count
+
+    def count_findings_by(self, tenant_id: str, column: str, filters: Optional[dict] = None) -> Dict[str, int]:
+        if column not in GROUPABLE_COLUMNS:
+            raise ValueError(f"Cannot group findings by {column!r}")
+        col = getattr(FindingModel, column)
+        stmt = (
+            select(col, func.count(FindingModel.id))
+            .where(and_(*self._filter_conditions(tenant_id, filters)))
+            .group_by(col)
+        )
+        return {(k if k is not None else ""): int(n) for k, n in self.session.execute(stmt).all()}
 
     def save_finding(self, finding: Finding, expected_version: Optional[int] = None) -> Finding:
         now_iso = datetime.now(timezone.utc).isoformat()

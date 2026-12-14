@@ -73,7 +73,7 @@
     </thead>
     <tbody>
         {% for ev in events %}
-        <tr style="border-bottom:1px solid var(--border); transition:background 0.15s;" onmouseover="this.style.background='var(--bg-hover)'" onmouseout="this.style.background='transparent'">
+        <tr class="row-hover" style="border-bottom:1px solid var(--border); transition:background 0.15s;">
             <td style="padding:12px 14px; font-family:monospace; color:var(--text-muted); white-space:nowrap;">
                 {{ ev.created_at|fmt_dt(true) }}
             </td>

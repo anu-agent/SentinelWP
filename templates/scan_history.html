@@ -8,7 +8,7 @@
     </div>
     {% if session.get('role') in ('admin', 'analyst') %}
     <div style="display:flex; gap:10px;">
-        <button type="button" onclick="openScanLauncher()" class="btn btn-primary btn-sm">
+        <button type="button" data-action="open-launcher" data-mode="single" class="btn btn-primary btn-sm">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
             + Launch Scan
         </button>
@@ -36,7 +36,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h3 style="font-size:16px; font-weight:600; color:var(--text-primary); margin:0;">Active Scan Schedules</h3>
         {% if session.get('role') in ('admin', 'analyst') %}
-        <button type="button" onclick="openScanLauncher('scheduled')" class="btn btn-secondary btn-sm">+ New Schedule</button>
+        <button type="button" data-action="open-launcher" data-mode="scheduled" class="btn btn-secondary btn-sm">+ New Schedule</button>
         {% endif %}
     </div>
     {% if schedules %}
@@ -68,7 +68,7 @@
                     </td>
                     <td style="text-align:right;">
                         {% if session.get('role') in ('admin', 'analyst') %}
-                        <form method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" onsubmit="return confirm('Delete this scan schedule?');" style="display:inline;">
+                        <form method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" data-confirm="Delete this scan schedule?" style="display:inline;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                             <button type="submit" class="btn btn-danger btn-sm" style="padding:3px 8px; font-size:11px;">Delete</button>
                         </form>
@@ -176,7 +176,7 @@
 <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:40px; text-align:center;">
     <p style="color:var(--text-muted); margin-bottom:12px;">No scan executions recorded yet.</p>
     {% if session.get('role') in ('admin', 'analyst') %}
-    <button type="button" onclick="openScanLauncher()" class="btn btn-primary btn-sm">+ Launch Scan</button>
+    <button type="button" data-action="open-launcher" data-mode="single" class="btn btn-primary btn-sm">+ Launch Scan</button>
     {% endif %}
 </div>
 {% endif %}
@@ -187,14 +187,14 @@
     <div class="modal-container">
         <div class="modal-header">
             <h3>Unified Scan Launcher</h3>
-            <button type="button" class="modal-close-btn" onclick="closeScanLauncher()">&times;</button>
+            <button type="button" class="modal-close-btn" aria-label="Close" data-action="close-launcher">&times;</button>
         </div>
 
         <!-- Launcher Mode Selector -->
         <div style="display:flex; gap:8px; margin-bottom:20px; background:var(--bg-secondary); padding:4px; border-radius:var(--radius); border:1px solid var(--border);">
-            <button type="button" id="tab-btn-single" onclick="switchLauncherMode('single')" class="btn btn-sm" style="flex:1; justify-content:center; background:var(--accent); color:#fff;">Single Scan</button>
-            <button type="button" id="tab-btn-batch" onclick="switchLauncherMode('batch')" class="btn btn-sm" style="flex:1; justify-content:center; background:transparent; color:var(--text-secondary);">Batch Scan</button>
-            <button type="button" id="tab-btn-scheduled" onclick="switchLauncherMode('scheduled')" class="btn btn-sm" style="flex:1; justify-content:center; background:transparent; color:var(--text-secondary);">Scheduled Scan</button>
+            <button type="button" id="tab-btn-single" data-action="launcher-mode" data-mode="single" class="btn btn-sm launcher-tab" aria-pressed="false">Single Scan</button>
+            <button type="button" id="tab-btn-batch" data-action="launcher-mode" data-mode="batch" class="btn btn-sm launcher-tab" aria-pressed="false">Batch Scan</button>
+            <button type="button" id="tab-btn-scheduled" data-action="launcher-mode" data-mode="scheduled" class="btn btn-sm launcher-tab" aria-pressed="false">Scheduled Scan</button>
         </div>
 
         <!-- Mode 1: Single Scan Form -->
@@ -223,7 +223,7 @@
                 </label>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="closeScanLauncher()">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="close-launcher">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Launch Single Scan</button>
             </div>
         </form>
@@ -243,7 +243,7 @@
                 </select>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="closeScanLauncher()">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="close-launcher">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Launch Batch Scans</button>
             </div>
         </form>
@@ -279,36 +279,11 @@
                 </label>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="closeScanLauncher()">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="close-launcher">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Create Schedule</button>
             </div>
         </form>
     </div>
 </div>
 
-<script>
-function openScanLauncher(mode) {
-    document.getElementById('scan-launcher-modal').classList.add('show');
-    if (mode) switchLauncherMode(mode);
-}
-function closeScanLauncher() {
-    document.getElementById('scan-launcher-modal').classList.remove('show');
-}
-function switchLauncherMode(mode) {
-    const modes = ['single', 'batch', 'scheduled'];
-    modes.forEach(m => {
-        const form = document.getElementById('form-' + m);
-        const btn = document.getElementById('tab-btn-' + m);
-        if (m === mode) {
-            form.style.display = 'block';
-            btn.style.background = 'var(--accent)';
-            btn.style.color = '#fff';
-        } else {
-            form.style.display = 'none';
-            btn.style.background = 'transparent';
-            btn.style.color = 'var(--text-secondary)';
-        }
-    });
-}
-</script>
 {% endblock %}

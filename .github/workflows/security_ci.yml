@@ -120,6 +120,7 @@ jobs:
             --ignore=tests/test_sprint10_phase3_postgres_scans_jobs.py \
             --ignore=tests/test_sprint10_phase4_postgres_findings_remediation.py \
             --ignore=tests/test_sprint10_phase5_postgres_scheduling_outbox_governance.py \
+            --ignore=tests/test_sprint10_phase6_postgres_findings_query_parity.py \
             -q --tb=line
 
       - name: Sprint 10 PostgreSQL integration (disposable service)
@@ -133,6 +134,7 @@ jobs:
             tests/test_sprint10_phase3_postgres_scans_jobs.py \
             tests/test_sprint10_phase4_postgres_findings_remediation.py \
             tests/test_sprint10_phase5_postgres_scheduling_outbox_governance.py \
+            tests/test_sprint10_phase6_postgres_findings_query_parity.py \
             -q --tb=short
 
       - name: Generate CycloneDX SBOM

@@ -108,7 +108,7 @@
         <!-- Optional Initial Scan Authorization -->
         <div style="margin-top:24px; padding-top:20px; border-top:1px solid var(--border);">
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
-                <input type="checkbox" id="grant_auth" name="grant_auth" value="1" onchange="document.getElementById('auth-section').style.display = this.checked ? 'block' : 'none';" style="width:auto;">
+                <input type="checkbox" id="grant_auth" name="grant_auth" value="1" data-toggles="#auth-section" style="width:auto;">
                 <label for="grant_auth" style="font-weight:600; font-size:13px; color:var(--text-primary); cursor:pointer;">
                     Grant Active Scan Authorization Immediately
                 </label>

@@ -27,6 +27,9 @@ from core.models import (
     DataQualityIssue, IntegrationOutbox, TechnologyObservation, SavedView
 )
 from core.canonical import canonicalize_url
+from core.finding_query import (
+    GROUPABLE_COLUMNS, SEVERITY_RANK, URGENT_PRIORITY_BAND, URGENT_SEVERITIES, normalize_sort,
+)
 from core.lifecycle import (
     FindingStatus, RemediationStatus, RiskAcceptanceStatus, SLAStatus,
     validate_transition, can_transition, InvalidStateTransitionError, OptimisticLockError,
@@ -2043,36 +2046,37 @@ def get_findings_for_asset(asset_id: str, tenant_id: Optional[str] = None) -> li
     return [_row_to_finding(r) for r in rows]
 
 
-@adapter_dispatch("list_findings")
-def list_findings(
-    tenant_id: str,
-    filters: Optional[dict] = None,
-    page: int = 1,
-    page_size: int = 50,
-) -> tuple[list[Finding], int]:
-    conn = _get_conn()
+def _finding_where(tenant_id: str, filters: Optional[dict]) -> tuple:
+    """WHERE clause + params for findings queries (SQLite)."""
     filters = filters or {}
     where = ["tenant_id = ?"]
-    params = [tenant_id]
+    params: list = [tenant_id]
 
     if filters.get("status"):
         where.append("status = ?")
-        params.append(filters["status"].upper())
+        params.append(str(filters["status"]).upper().strip())
     if filters.get("severity"):
         where.append("severity = ?")
-        params.append(filters["severity"].lower())
+        params.append(str(filters["severity"]).lower().strip())
     if filters.get("priority_band"):
         where.append("priority_band = ?")
-        params.append(filters["priority_band"].upper())
+        params.append(str(filters["priority_band"]).upper().strip())
     if filters.get("sla_status"):
         where.append("sla_status = ?")
-        params.append(filters["sla_status"].upper())
+        params.append(str(filters["sla_status"]).upper().strip())
     if filters.get("asset_id"):
         where.append("asset_id = ?")
         params.append(filters["asset_id"])
     if filters.get("kev") is not None:
         where.append("kev = ?")
         params.append(1 if filters["kev"] else 0)
+    if filters.get("exclude_statuses"):
+        excluded = [str(x).upper() for x in filters["exclude_statuses"]]
+        where.append(f"status NOT IN ({','.join('?' for _ in excluded)})")
+        params.extend(excluded)
+    if filters.get("urgent"):
+        where.append("(severity IN (?, ?) OR priority_band = ? OR kev = 1)")
+        params.extend([*URGENT_SEVERITIES, URGENT_PRIORITY_BAND])
     if filters.get("search"):
         where.append("(title LIKE ? OR cve_id LIKE ? OR description LIKE ?)")
         s = f"%{filters['search']}%"
@@ -2083,16 +2087,101 @@ def list_findings(
     if filters.get("category"):
         where.append("LOWER(category) = ?")
         params.append(str(filters["category"]).lower())
+    return " WHERE " + " AND ".join(where), params
 
-    where_sql = " WHERE " + " AND ".join(where)
-    count_row = conn.execute(f"SELECT COUNT(*) FROM findings{where_sql}", params).fetchone()
+
+_SEVERITY_RANK_SQL = (
+    "CASE severity " + " ".join(f"WHEN '{k}' THEN {v}" for k, v in SEVERITY_RANK.items()) + " ELSE 0 END"
+)
+
+
+def _finding_order_sql(sort: Optional[str], direction: Optional[str]) -> str:
+    key, d = normalize_sort(sort, direction)
+    d = d.upper()
+    if key == "severity":
+        return f"{_SEVERITY_RANK_SQL} {d}, priority_score DESC, created_at DESC, id ASC"
+    if key == "sla":
+        # Findings without a due date go last whatever the direction.
+        return f"(sla_due_at IS NULL OR sla_due_at = '') ASC, sla_due_at {d}, priority_score DESC, id ASC"
+    if key == "discovered":
+        return f"created_at {d}, id ASC"
+    return f"priority_score {d}, created_at DESC, id ASC"
+
+
+@adapter_dispatch("list_findings")
+def list_findings(
+    tenant_id: str,
+    filters: Optional[dict] = None,
+    page: int = 1,
+    page_size: int = 50,
+    sort: Optional[str] = None,
+    direction: Optional[str] = None,
+) -> tuple[list[Finding], int]:
+    conn = _get_conn()
+    where_sql, params = _finding_where(tenant_id, filters)
+    # where_sql holds only "?" placeholders; order_sql comes from a whitelist.
+    count_row = conn.execute(f"SELECT COUNT(*) FROM findings{where_sql}", params).fetchone()  # nosec B608
     total_count = count_row[0] if count_row else 0
 
     offset = max(0, (page - 1) * page_size)
-    query_sql = f"SELECT * FROM findings{where_sql} ORDER BY priority_score DESC, created_at DESC LIMIT ? OFFSET ?"
-    params.extend([page_size, offset])
-    rows = conn.execute(query_sql, params).fetchall()
+    order_sql = _finding_order_sql(sort, direction)
+    query_sql = f"SELECT * FROM findings{where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?"  # nosec B608
+    rows = conn.execute(query_sql, [*params, page_size, offset]).fetchall()
     return [_row_to_finding(r) for r in rows], total_count
+
+
+@adapter_dispatch("count_findings_by")
+def count_findings_by(tenant_id: str, column: str, filters: Optional[dict] = None) -> dict:
+    """``{value: count}`` of findings grouped by a whitelisted column (SQL GROUP BY)."""
+    if column not in GROUPABLE_COLUMNS:
+        raise ValueError(f"Cannot group findings by {column!r}")
+    conn = _get_conn()
+    where_sql, params = _finding_where(tenant_id, filters)
+    rows = conn.execute(
+        # column is checked against GROUPABLE_COLUMNS above; values are bound.
+        f"SELECT {column}, COUNT(*) FROM findings{where_sql} GROUP BY {column}", params  # nosec B608
+    ).fetchall()
+    return {(r[0] if r[0] is not None else ""): r[1] for r in rows}
+
+
+@adapter_dispatch("get_finding_titles")
+def get_finding_titles(tenant_id: str, finding_ids) -> dict:
+    """``{finding_id: title}`` for display."""
+    ids = [f for f in dict.fromkeys(finding_ids or []) if f]
+    if not ids:
+        return {}
+    conn = _get_conn()
+    out = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        marks = ",".join("?" for _ in chunk)
+        rows = conn.execute(
+            f"SELECT id, title FROM findings WHERE tenant_id = ? AND id IN ({marks})",  # nosec B608
+            [tenant_id, *chunk],
+        ).fetchall()
+        out.update({r[0]: r[1] or "Untitled finding" for r in rows})
+    return out
+
+
+@adapter_dispatch("get_asset_labels")
+def get_asset_labels(tenant_id: str, asset_ids) -> dict:
+    """``{asset_id: label}`` for display, label = display name, hostname or URL."""
+    ids = [a for a in dict.fromkeys(asset_ids or []) if a]
+    if not ids:
+        return {}
+    conn = _get_conn()
+    out = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        marks = ",".join("?" for _ in chunk)
+        rows = conn.execute(
+            f"SELECT id, display_name, hostname, canonical_url FROM assets "  # nosec B608
+            f"WHERE tenant_id = ? AND id IN ({marks})",
+            [tenant_id, *chunk],
+        ).fetchall()
+        for r in rows:
+            out[r[0]] = r[1] or r[2] or r[3] or r[0]
+    return out
 
 
 @adapter_dispatch("delete_finding")
@@ -5333,7 +5422,7 @@ def get_portfolio_metrics(tenant_id: str, bu_id: Optional[str] = None) -> dict:
             SUM(CASE WHEN f.priority_band = 'P2' THEN 1 ELSE 0 END) as open_p2,
             SUM(CASE WHEN f.kev = 1 THEN 1 ELSE 0 END) as open_kev,
             SUM(CASE WHEN f.sla_status = 'BREACHED' THEN 1 ELSE 0 END) as sla_breaches,
-            SUM(CASE WHEN f.status = 'ACCEPTED' THEN 1 ELSE 0 END) as risk_accepted,
+            SUM(CASE WHEN f.status = 'RISK_ACCEPTED' THEN 1 ELSE 0 END) as risk_accepted,
             SUM(CASE WHEN f.assigned_to_user_id IS NULL OR f.assigned_to_user_id = '' THEN 1 ELSE 0 END) as unassigned_findings,
             SUM(CASE WHEN f.finding_confidence IN ('HIGH', 'CONFIRMED') THEN 1 ELSE 0 END) as high_confidence_findings,
             SUM(CASE WHEN lower(COALESCE(f.severity, '')) = 'critical' THEN 1 ELSE 0 END) as open_critical

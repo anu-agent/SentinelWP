@@ -112,7 +112,7 @@
             <h3 style="font-size:18px; font-weight:600; color:var(--text-primary); margin:0;">Enterprise User Accounts</h3>
             <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Manage administrative, analyst, and viewer roles.</p>
         </div>
-        <button type="button" onclick="toggleUserCreateForm()" class="btn btn-primary btn-sm">+ Create New User</button>
+        <button type="button" data-action="toggle" data-target="#user-create-card" class="btn btn-primary btn-sm">+ Create New User</button>
     </div>
 
     <!-- Create User Collapsible Form -->
@@ -143,7 +143,7 @@
                 </div>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px;">
-                <button type="button" onclick="toggleUserCreateForm()" class="btn btn-secondary btn-sm">Cancel</button>
+                <button type="button" data-action="toggle" data-target="#user-create-card" class="btn btn-secondary btn-sm">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Save Account</button>
             </div>
         </form>
@@ -174,7 +174,7 @@
                     <td style="color:var(--text-muted); font-size:12px;">{{ u.created_at[:10] if u.created_at else '-' }}</td>
                     <td style="text-align:right;">
                         {% if u.id != session.get('user_id') %}
-                        <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" onsubmit="return confirm('Delete this user account?');" style="display:inline;">
+                        <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}" data-confirm="Delete this user account?" style="display:inline;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                             <button type="submit" class="btn btn-danger btn-sm" style="padding:2px 8px; font-size:11px;">Delete</button>
                         </form>
@@ -314,8 +314,7 @@
                     </form>
                     {% endif %}
                     <form method="POST" action="{{ url_for('delete_ticketing_integration', integration_id=integ.id) }}"
-                          data-confirm="Delete {{ integ.name }}? Links to its tickets are removed from SentinelWP; the tickets themselves are not deleted."
-                          onsubmit="return confirm(this.dataset.confirm);">
+                          data-confirm="Delete {{ integ.name }}? Links to its tickets are removed from SentinelWP; the tickets themselves are not deleted.">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
                     </form>
@@ -348,33 +347,6 @@
         </form>
     </div>
 </div>
-<script>
-(function () {
-    function sync(form) {
-        var typeSel = form.querySelector('[data-ig-type]');
-        var authSel = form.querySelector('[data-ig-auth]');
-        var type = typeSel ? typeSel.value : null;
-        form.querySelectorAll('[data-for]').forEach(function (el) {
-            if (type === null) { return; }
-            var on = el.getAttribute('data-for') === type;
-            el.hidden = !on;
-            el.querySelectorAll('input,select').forEach(function (i) { i.disabled = !on; });
-        });
-        form.querySelectorAll('[data-for][hidden] input').forEach(function (i) { i.disabled = true; });
-        var basic = authSel && authSel.value === 'basic';
-        form.querySelectorAll('[data-auth="basic"]').forEach(function (el) {
-            el.hidden = !basic;
-            el.querySelectorAll('input').forEach(function (i) { i.disabled = !basic; });
-        });
-    }
-    document.querySelectorAll('[data-ig-form]').forEach(function (form) {
-        form.addEventListener('change', function (e) {
-            if (e.target.matches('[data-ig-type],[data-ig-auth]')) { sync(form); }
-        });
-        sync(form);
-    });
-})();
-</script>
 
 {% elif active_tab == 'audit' and session.get('role') == 'admin' %}
 <!-- TAB 4: AUDIT LOG (ADMIN ONLY) -->
@@ -494,7 +466,7 @@
                 <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Confirm (only for full purge)</label>
                 <input type="text" name="confirm_text" placeholder="PURGE" style="padding:8px 10px; font-size:13px; width:120px;">
             </div>
-            <button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('Proceed with retention purge?');">Run Purge</button>
+            <button type="submit" class="btn btn-secondary btn-sm" data-confirm="Proceed with retention purge?">Run Purge</button>
         </form>
     </div>
 
@@ -510,7 +482,7 @@
                 <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Confirmation phrase</label>
                 <input type="text" name="confirmation" placeholder="RESET-CONFIRM" required autocomplete="off" style="padding:8px 10px; font-size:13px; min-width:200px;">
             </div>
-            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('This cannot be undone. Reset operational data?');">Reset Database</button>
+            <button type="submit" class="btn btn-danger btn-sm" data-confirm="This cannot be undone. Reset operational data?">Reset Database</button>
         </form>
     </div>
 </div>
@@ -529,11 +501,11 @@
         </p>
 
         <div style="display:flex; gap:12px;">
-            <button type="button" onclick="setTheme('dark')" class="btn" style="flex:1; justify-content:center; padding:12px; border:1px solid var(--border); background:var(--bg-dark); color:var(--text-primary); cursor:pointer;">
+            <button type="button" data-action="set-theme" data-theme-value="dark" class="btn" style="flex:1; justify-content:center; padding:12px; border:1px solid var(--border); background:var(--bg-dark); color:var(--text-primary); cursor:pointer;">
                 <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                 Dark Theme
             </button>
-            <button type="button" onclick="setTheme('light')" class="btn" style="flex:1; justify-content:center; padding:12px; border:1px solid var(--border); background:var(--bg-dark); color:var(--text-primary); cursor:pointer;">
+            <button type="button" data-action="set-theme" data-theme-value="light" class="btn" style="flex:1; justify-content:center; padding:12px; border:1px solid var(--border); background:var(--bg-dark); color:var(--text-primary); cursor:pointer;">
                 <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                 Light Theme
             </button>
@@ -577,11 +549,4 @@
 </div>
 {% endif %}
 
-<script>
-function toggleUserCreateForm() {
-    const card = document.getElementById("user-create-card");
-    if (!card) return;
-    card.style.display = card.style.display === "none" ? "block" : "none";
-}
-</script>
 {% endblock %}

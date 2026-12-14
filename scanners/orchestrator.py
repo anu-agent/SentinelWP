@@ -137,7 +137,7 @@ def wordpress_base_url(prior_findings: list, target_url: str) -> str:
     return root
 
 
-def prepare_scanner(scanner_cls, target_url: str, scan_mode: str, prior_findings: list):
+def prepare_scanner(scanner_cls, target_url: str, scan_mode: str, prior_findings: list, context=None):
     """Build a scanner for one step of a scan (shared by every scan runner).
 
     - active/subdirectory probes only for safe-active and full;
@@ -149,6 +149,10 @@ def prepare_scanner(scanner_cls, target_url: str, scan_mode: str, prior_findings
     if getattr(scanner_cls, "USES_WP_BASE_URL", False):
         url = wordpress_base_url(prior_findings, target_url)
     scanner = scanner_cls(url)
+    if context is not None and hasattr(scanner, "context"):
+        scanner.context = context
+        if url != target_url:
+            context.add_shareable(url)
     if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_ACTIVE_PROBE"):
         scanner.ENABLE_ACTIVE_PROBE = True
     if scan_mode in ("safe-active", "full") and hasattr(scanner, "ENABLE_SUBDIR_PROBE"):

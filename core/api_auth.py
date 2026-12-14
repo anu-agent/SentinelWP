@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timezone, timedelta
 from functools import wraps
 from typing import Optional
-from flask import request, jsonify, g, session
+from flask import current_app, request, jsonify, g, session
 from core.models import APIKey
 from core.auth.session_roles import get_session_role
 
@@ -94,6 +94,37 @@ def caller_can_write(*write_scopes: str) -> bool:
     return getattr(g, "role", None) in WRITE_ROLES
 
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def session_csrf_error():
+    """CSRF check for API calls authenticated by the session cookie.
+
+    /api/v1 routes are ``@csrf.exempt`` so that API-key clients (Bearer /
+    X-API-Key) need no CSRF token. A browser, though, attaches the session
+    cookie to any request, so a state-changing call authenticated only by the
+    cookie must prove it came from our own pages: it has to carry the CSRF
+    token in ``X-CSRFToken`` / ``X-CSRF-Token``, a ``csrf_token`` form field
+    or a ``csrf_token`` JSON key (see core.csrf).
+
+    Returns a (response, status) tuple to send back, or None when the request
+    may proceed.
+    """
+    if request.method in SAFE_METHODS:
+        return None
+    from core.csrf import csrf as csrf_ext
+    ext = current_app.extensions.get("csrf", csrf_ext)
+    if not ext.is_enabled():
+        return None
+    if not ext.request_has_valid_token():
+        return jsonify({
+            "error": "Forbidden",
+            "detail": "CSRF token missing or invalid. Session-authenticated API writes must send "
+                      "X-CSRFToken; automated clients should use an API key instead.",
+        }), 403
+    return None
+
+
 def require_scope(*required_scopes: str):
     """
     Decorator for REST API endpoints.
@@ -131,6 +162,9 @@ def require_scope(*required_scopes: str):
             # 2. Try Web Session (role from session['role'], never from request body)
             user_id = session.get("user_id")
             if user_id:
+                csrf_failure = session_csrf_error()
+                if csrf_failure is not None:
+                    return csrf_failure
                 user_role = get_session_role("viewer")
                 session_tenant = session.get("tenant_id", "default-tenant")
                 g.tenant_id = session_tenant

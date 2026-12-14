@@ -52,7 +52,7 @@
     </div>
     <form method="POST" action="{{ url_for('verify_finding', finding_id=finding.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-secondary btn-sm" onclick="return confirm('Dispatch verification scan job now?');">
+        <button type="submit" class="btn btn-secondary btn-sm" data-confirm="Dispatch verification scan job now?">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             Trigger Verification Scan
         </button>
@@ -65,7 +65,7 @@
     <form method="POST" action="{{ url_for('transition_finding', finding_id=finding.id) }}" class="fd-transition-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="expected_version" value="{{ finding.version }}">
-        <select name="new_status" id="fd-new-status" aria-label="Target status" required>
+        <select name="new_status" id="fd-new-status" aria-label="Target status" required data-fp-min="{{ fp_min_justification }}">
             <option value="">Select target status&hellip;</option>
             <option value="ACKNOWLEDGED">Acknowledge</option>
             <option value="IN_PROGRESS">In Progress</option>
@@ -79,31 +79,6 @@
         <button type="submit" class="btn btn-primary">Update Status</button>
         <div class="form-hint" id="fd-comment-hint">Optional note, saved in the finding history.</div>
     </form>
-    <script>
-    (function () {
-        var sel = document.getElementById("fd-new-status");
-        var txt = document.getElementById("fd-transition-comment");
-        var hint = document.getElementById("fd-comment-hint");
-        if (!sel || !txt) return;
-        var minLen = {{ fp_min_justification }};
-        function sync() {
-            var fp = sel.value === "FALSE_POSITIVE";
-            txt.required = fp;
-            hint.classList.toggle("is-required", fp);
-            if (fp) {
-                txt.minLength = minLen;
-                txt.placeholder = "Why is this a false positive?";
-                hint.textContent = "Justification required (at least " + minLen + " characters): it is stored on the finding and in the audit trail.";
-            } else {
-                txt.removeAttribute("minlength");
-                txt.placeholder = "Transition rationale / notes\u2026";
-                hint.textContent = "Optional note, saved in the finding history.";
-            }
-        }
-        sel.addEventListener("change", sync);
-        sync();
-    })();
-    </script>
 </section>
 {% if finding.status == 'FALSE_POSITIVE' and finding.false_positive_reason %}
 <section class="card fd-fp-note" aria-label="False positive justification">
@@ -153,7 +128,7 @@
             </div>
             {% if remediation %}
             <div style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">
-                <strong>Owner:</strong> {{ remediation.owner_user_id or remediation.owner_external or 'Unassigned' }} | 
+                <strong>Owner:</strong> {{ user_names.get(remediation.owner_user_id, 'Unknown user') if remediation.owner_user_id else (remediation.owner_external or 'Unassigned') }} |
                 <strong>Target Due:</strong> {{ remediation.due_date or 'None' }}
             </div>
             <!-- Actions list -->
@@ -350,8 +325,7 @@
             {% endif %}
             {% if can_write %}
             {% if ticketing_integrations %}
-            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" class="fd-ticket-form"
-                  onsubmit="var b=this.querySelector('button[type=submit]'); if (b.disabled) return false; b.disabled=true; b.textContent='Creating\u2026';">
+            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" class="fd-ticket-form" data-once data-busy-label="Creating…">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label for="fd-ticket-integration" class="sr-only">Integration</label>
                 <select id="fd-ticket-integration" name="integration_id">

@@ -8,7 +8,7 @@
     </div>
     {% if session.get('role') in ('admin', 'analyst') %}
     <div style="display:flex; gap:10px;">
-        <button type="button" onclick="document.getElementById('add-asset-modal').classList.add('show')" class="btn btn-primary btn-sm">
+        <button type="button" data-action="show" data-target="#add-asset-modal" class="btn btn-primary btn-sm">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
             Add New Asset
         </button>
@@ -190,7 +190,7 @@
                             {{ bu.criticality }}
                         </span>
                     </td>
-                    <td style="color:var(--text-secondary);">{{ bu.owner_user_id or 'Unassigned' }}</td>
+                    <td style="color:var(--text-secondary);">{{ (user_names.get(bu.owner_user_id) or 'Unknown user') if bu.owner_user_id else 'Unassigned' }}</td>
                     <td style="color:var(--text-muted); font-size:12px;">{{ bu.created_at[:10] if bu.created_at else '-' }}</td>
                     {% if session.get('role') in ('admin', 'analyst') %}
                     <td style="text-align:right;">
@@ -215,7 +215,7 @@
                             </form>
                         </details>
                         {% if session.get('role') == 'admin' %}
-                        <form method="POST" action="{{ url_for('delete_business_unit_route', bu_id=bu.id) }}" onsubmit="return confirm('Delete this Business Unit? Assets must be unassigned first.');" style="display:inline;">
+                        <form method="POST" action="{{ url_for('delete_business_unit_route', bu_id=bu.id) }}" data-confirm="Delete this Business Unit? Assets must be unassigned first." style="display:inline;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-danger btn-sm" style="padding:2px 8px; font-size:11px;">Delete</button>
                         </form>
@@ -425,7 +425,7 @@
 <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:40px; text-align:center;">
     <p style="color:var(--text-muted); margin-bottom:12px;">No assets match your search criteria.</p>
     {% if session.get('role') in ('admin', 'analyst') %}
-    <button type="button" onclick="document.getElementById('add-asset-modal').classList.add('show')" class="btn btn-primary btn-sm">+ Add Asset</button>
+    <button type="button" data-action="show" data-target="#add-asset-modal" class="btn btn-primary btn-sm">+ Add Asset</button>
     {% endif %}
 </div>
 {% endif %}
@@ -436,7 +436,7 @@
     <div class="modal-container">
         <div class="modal-header">
             <h3>Register New WordPress Asset</h3>
-            <button type="button" class="modal-close-btn" onclick="document.getElementById('add-asset-modal').classList.remove('show')">&times;</button>
+            <button type="button" class="modal-close-btn" aria-label="Close" data-action="hide" data-target="#add-asset-modal">&times;</button>
         </div>
         <form method="POST" action="{{ url_for('create_asset') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -479,7 +479,7 @@
                 <input type="text" name="tags" placeholder="ecommerce, corporate-blog, customer-facing" style="width:100%; padding:8px 12px; font-size:13px;"/>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-asset-modal').classList.remove('show')">Cancel</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="hide" data-target="#add-asset-modal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Register Asset</button>
             </div>
         </form>

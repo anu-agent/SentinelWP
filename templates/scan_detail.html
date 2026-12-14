@@ -47,7 +47,7 @@
 
             {% if current_user_role in ('admin', 'analyst') %}
                 {% if s in ('queued', 'running', 'retrying') %}
-                <form method="POST" action="{{ url_for('cancel_scan_job', job_id=job.id) }}" style="display:inline;" onsubmit="return confirm('Cancel this active scan job?');">
+                <form method="POST" action="{{ url_for('cancel_scan_job', job_id=job.id) }}" style="display:inline;" data-confirm="Cancel this active scan job?">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-secondary btn-sm" style="color:var(--danger);border-color:var(--danger);">Cancel Scan</button>
                 </form>
@@ -163,7 +163,7 @@
     <thead><tr><th>Severity</th><th>Category</th><th>Title</th><th>Confidence</th><th>Description</th><th>Actions</th></tr></thead>
     <tbody>
     {% for f in scan.findings %}
-    <tr class="finding-row" style="cursor: pointer; transition: background 0.2s;" onclick="toggleFindingDetails('details-{{ f.id }}')">
+    <tr class="finding-row" style="cursor: pointer; transition: background 0.2s;" data-toggle-row="details-{{ f.id }}">
         <td><span class="badge badge-{{ f.severity.value if f.severity.value is defined else f.severity }}">{{ f.severity.value if f.severity.value is defined else f.severity }}</span></td>
         <td style="font-size:12px;color:var(--text-muted);text-transform:capitalize;">{{ f.category }}</td>
         <td>
@@ -191,8 +191,8 @@
         <td style="font-size:12px;max-width:300px;white-space: nowrap;overflow: hidden;text-overflow: ellipsis;">{{ f.description[:100] }}{% if f.description|length > 100 %}...{% endif %}</td>
         <td>
             <div style="display:flex;align-items:center;gap:8px;">
-                <button class="btn btn-secondary btn-sm" type="button" onclick="event.stopPropagation(); toggleFindingDetails('details-{{ f.id }}')">Details</button>
-                <form method="POST" action="{{ url_for('delete_finding', finding_id=f.id) }}" style="display:inline;" onsubmit="event.stopPropagation(); return confirm('Delete this finding?')">
+                <button class="btn btn-secondary btn-sm" type="button" data-action="toggle-row" data-row="details-{{ f.id }}" aria-controls="details-{{ f.id }}">Details</button>
+                <form method="POST" action="{{ url_for('delete_finding', finding_id=f.id) }}" style="display:inline;" data-confirm="Delete this finding?">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-danger-ghost btn-sm" title="Delete finding">Delete</button>
                 </form>
@@ -231,16 +231,6 @@
     </tbody>
     </table>
     </div>
-    <script>
-    function toggleFindingDetails(id) {
-        var el = document.getElementById(id);
-        if (el.style.display === "none") {
-            el.style.display = "table-row";
-        } else {
-            el.style.display = "none";
-        }
-    }
-    </script>
     <style>
     .finding-row:hover {
         background: rgba(255, 255, 255, 0.04) !important;
@@ -253,35 +243,11 @@
 
 <!-- Delete scan -->
 <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
-    <form method="POST" action="{{ url_for('delete_scan', scan_id=scan.id) }}" onsubmit="return confirm('Permanently delete this scan and all findings?')">
+    <form method="POST" action="{{ url_for('delete_scan', scan_id=scan.id) }}" data-confirm="Permanently delete this scan and all findings?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-danger">Delete Scan</button>
     </form>
 </div>
 
-<!-- Live polling script for running scans -->
-<script>
-(function() {
-    var scanId = "{{ scan.id }}";
-    var status = "{{ scan.status.value if scan.status.value is defined else scan.status }}";
-    
-    if (status === 'running' || status === 'pending') {
-        var interval = setInterval(function() {
-            fetch('/api/scan/' + scanId + '/status')
-                .then(function(res) { return res.json(); })
-                .then(function(data) {
-                    if (data.progress !== undefined) {
-                        document.getElementById('progress-bar').style.width = data.progress + '%';
-                        document.getElementById('progress-pct').innerText = data.progress + '%';
-                        document.getElementById('progress-step').innerText = data.current_step || 'Scanning...';
-                    }
-                    if (data.status === 'completed' || data.status === 'failed') {
-                        clearInterval(interval);
-                        window.location.reload();
-                    }
-                }).catch(function(err) {});
-        }, 1500);
-    }
-})();
-</script>
+<div hidden data-scan-poll="{{ url_for('api_scan_status', scan_id=scan.id) }}" data-scan-status="{{ scan.status.value if scan.status.value is defined else scan.status }}"></div>
 {% endblock %}

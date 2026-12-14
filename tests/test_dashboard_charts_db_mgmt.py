@@ -86,7 +86,9 @@ class TestDashboardChartsLogoDbMgmt(unittest.TestCase):
         self.assertIn(b"severityDonutChart", resp.data)
         self.assertIn(b"topSitesBarChart", resp.data)
         self.assertIn(b"topCategoriesChart", resp.data)
-        self.assertIn(b"chart.js@4.4.1", resp.data)
+        # Chart.js is vendored (static/vendor), never loaded from a CDN.
+        self.assertIn(b"/static/vendor/chartjs/chart.umd.min.js", resp.data)
+        self.assertNotIn(b"cdn.jsdelivr.net", resp.data)
         self.assertIn(b"Continuous Monitoring Health", resp.data)
         self.assertIn(b"swp-mcard", resp.data)
         self.assertIn(b"monitoring=attention", resp.data)

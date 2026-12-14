@@ -57,7 +57,7 @@
                 </tr>
                 {% endif %}
                 {% for r in remediations %}
-                <tr style="border-bottom:1px solid var(--border); transition:background 0.15s;" onmouseover="this.style.background='var(--bg-hover)'" onmouseout="this.style.background='transparent'">
+                <tr class="row-hover" style="border-bottom:1px solid var(--border); transition:background 0.15s;">
                     <td style="padding:12px 16px;">
                         <a href="{{ url_for('finding_detail', finding_id=r.finding_id) }}" style="font-weight:600; color:var(--text-primary); text-decoration:none;">
                             {{ r.title or 'Remediation Plan' }}

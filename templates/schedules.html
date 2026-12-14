@@ -67,7 +67,7 @@
         {% endif %}
     </td>
     <td>
-        <form method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" style="display:inline;" onsubmit="return confirm('Delete this scheduled scan?')">
+        <form method="POST" action="{{ url_for('delete_schedule', sched_id=s.id) }}" style="display:inline;" data-confirm="Delete this scheduled scan?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
         </form>

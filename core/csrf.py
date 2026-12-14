@@ -40,12 +40,7 @@ class CSRFProtect:
 
         @app.before_request
         def csrf_protect():
-            csrf_enabled = current_app.config.get("WTF_CSRF_ENABLED")
-            if csrf_enabled is None:
-                csrf_enabled = current_app.config.get("CSRF_ENABLED")
-            if csrf_enabled is None:
-                csrf_enabled = not current_app.testing
-            if not csrf_enabled:
+            if not self.is_enabled():
                 return
 
             if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
@@ -60,10 +55,27 @@ class CSRFProtect:
             token = self._get_token_from_request()
             if not token:
                 abort(400, description="CSRF token missing.")
-
-            expected_token = session.get("_csrf_token")
-            if not expected_token or not hmac.compare_digest(str(token), str(expected_token)):
+            if not self.token_matches(token):
                 abort(400, description="CSRF token invalid.")
+
+    @staticmethod
+    def is_enabled() -> bool:
+        """WTF_CSRF_ENABLED / CSRF_ENABLED, else on unless the app is testing."""
+        csrf_enabled = current_app.config.get("WTF_CSRF_ENABLED")
+        if csrf_enabled is None:
+            csrf_enabled = current_app.config.get("CSRF_ENABLED")
+        if csrf_enabled is None:
+            csrf_enabled = not current_app.testing
+        return bool(csrf_enabled)
+
+    @staticmethod
+    def token_matches(token) -> bool:
+        expected_token = session.get("_csrf_token")
+        return bool(token) and bool(expected_token) and hmac.compare_digest(str(token), str(expected_token))
+
+    def request_has_valid_token(self) -> bool:
+        """True when the current request carries the session's CSRF token."""
+        return self.token_matches(self._get_token_from_request())
 
     def generate_csrf(self) -> str:
         """Generate or retrieve the session-bound CSRF token."""

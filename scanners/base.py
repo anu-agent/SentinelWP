@@ -316,6 +316,9 @@ class BaseScanner(ABC):
         )
         self.findings: list = []
         self.scan_log: list = []
+        # Optional per-scan ScanContext (set by the orchestrator): shares the
+        # homepage response between the scanners of one scan.
+        self.context = None
 
         self._log("Scanner initialized", scanner=self.__class__.__name__)
 
@@ -420,6 +423,9 @@ class BaseScanner(ABC):
             return resp
 
     def _get(self, url: str, **kwargs) -> Optional[requests.Response]:
+        ctx = self.context
+        if ctx is not None and ctx.is_shareable(url, kwargs):
+            return ctx.get(url, lambda: self._safe_request("GET", url))
         return self._safe_request("GET", url, **kwargs)
 
     def _head(self, url: str, **kwargs) -> Optional[requests.Response]:

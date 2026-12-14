@@ -18,6 +18,8 @@ Runners only differ in how they report progress and handle job claims.
 from __future__ import annotations
 
 import logging
+import os
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from typing import Callable, List, Optional
 
@@ -51,6 +53,10 @@ _NOTIFYING_INTEGRATION_TYPES = ("webhook", "slack", "teams")
 
 StepCallback = Callable[[int, int, str], None]
 
+# Upper bound for WSA_SCANNER_CONCURRENCY: polite to the target, and the
+# per-scan request budget / rate limiting stay meaningful.
+MAX_SCANNER_CONCURRENCY = 4
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -60,6 +66,55 @@ def _now_iso() -> str:
 # 1. Scanners
 # ---------------------------------------------------------------------------
 
+def scanner_concurrency() -> int:
+    """Scanners run in parallel after WordPress detection (1 = sequential).
+
+    WSA_SCANNER_CONCURRENCY, default 1, capped at MAX_SCANNER_CONCURRENCY so a
+    scan never opens more than a handful of simultaneous connections to the
+    target.
+    """
+    try:
+        value = int(os.getenv("WSA_SCANNER_CONCURRENCY", "1"))
+    except (TypeError, ValueError):
+        value = 1
+    return max(1, min(MAX_SCANNER_CONCURRENCY, value))
+
+
+def _run_one(scan_id: str, scanner_cls, target_url: str, scan_mode: str,
+             prior: List[Finding], context) -> List[Finding]:
+    """Run one scanner; a failure becomes an INFO "Scanner Error" finding."""
+    from scanners.orchestrator import prepare_scanner
+
+    name = getattr(scanner_cls, "__name__", str(scanner_cls))
+    scanner = None
+    try:
+        scanner = prepare_scanner(scanner_cls, target_url, scan_mode, prior, context=context)
+        produced = list(scanner.scan() or [])
+        for f in produced:
+            f.scan_id = scan_id
+        return produced
+    except _ABORTING_EXCEPTIONS:
+        raise
+    except Exception as exc:
+        logger.warning("[%s] Scanner %s failed: %s", scan_id, name, exc)
+        return [
+            Finding(
+                scan_id=scan_id,
+                category="error",
+                title=f"Scanner Error: {name}",
+                description=str(exc)[:500],
+                severity=Severity.INFO,
+                confidence=0.5,
+            )
+        ]
+    finally:
+        if scanner is not None:
+            try:
+                scanner.close()
+            except Exception:
+                logger.debug("[%s] Closing scanner %s failed", scan_id, name, exc_info=True)
+
+
 def run_scanners(
     scan_id: str,
     target_url: str,
@@ -67,53 +122,83 @@ def run_scanners(
     *,
     scanner_classes: Optional[list] = None,
     on_step: Optional[StepCallback] = None,
+    concurrency: Optional[int] = None,
 ) -> List[Finding]:
     """Run the scanners of a profile and return their findings.
 
     on_step(step_number, total_steps, scanner_name) is called before each
-    scanner; it may raise ScanCancelled to stop the scan. A scanner that
-    fails yields an INFO "Scanner Error" finding and the scan goes on.
+    scanner starts, always from the calling thread and in profile order; it
+    may raise ScanCancelled to stop the scan. A scanner that fails yields an
+    INFO "Scanner Error" finding and the scan goes on.
+
+    All scanners share one ScanContext, so the homepage is downloaded once.
+    The first scanner (WordPress detection) always runs alone; the scanners
+    after it only depend on its findings, so with concurrency > 1 they run on
+    a small thread pool. Findings are returned in profile order whatever the
+    completion order, so results are deterministic.
     """
-    from scanners.orchestrator import SCAN_PROFILES, prepare_scanner
+    from scanners.orchestrator import SCAN_PROFILES
+    from scanners.scan_context import ScanContext
 
     if scanner_classes is None:
         scanner_classes = SCAN_PROFILES.get(scan_mode, SCAN_PROFILES["passive"])
     classes = list(scanner_classes)
     total = len(classes)
+    workers = scanner_concurrency() if concurrency is None else max(1, min(MAX_SCANNER_CONCURRENCY, concurrency))
+    context = ScanContext(target_url)
     findings: List[Finding] = []
 
-    for idx, scanner_cls in enumerate(classes, 1):
-        name = getattr(scanner_cls, "__name__", str(scanner_cls))
-        if on_step is not None:
-            on_step(idx, total, name)
-        scanner = None
-        try:
-            scanner = prepare_scanner(scanner_cls, target_url, scan_mode, findings)
-            produced = scanner.scan() or []
-            for f in produced:
-                f.scan_id = scan_id
-            findings.extend(produced)
-        except _ABORTING_EXCEPTIONS:
-            raise
-        except Exception as exc:
-            logger.warning("[%s] Scanner %s failed: %s", scan_id, name, exc)
-            findings.append(
-                Finding(
-                    scan_id=scan_id,
-                    category="error",
-                    title=f"Scanner Error: {name}",
-                    description=str(exc)[:500],
-                    severity=Severity.INFO,
-                    confidence=0.5,
-                )
-            )
-        finally:
-            if scanner is not None:
-                try:
-                    scanner.close()
-                except Exception:
-                    logger.debug("[%s] Closing scanner %s failed", scan_id, name, exc_info=True)
+    def _name(cls) -> str:
+        return getattr(cls, "__name__", str(cls))
 
+    if workers == 1 or total <= 2:
+        for idx, scanner_cls in enumerate(classes, 1):
+            if on_step is not None:
+                on_step(idx, total, _name(scanner_cls))
+            findings.extend(_run_one(scan_id, scanner_cls, target_url, scan_mode, findings, context))
+        return findings
+
+    # Step 1 alone: later scanners are prepared from its findings.
+    if on_step is not None:
+        on_step(1, total, _name(classes[0]))
+    findings.extend(_run_one(scan_id, classes[0], target_url, scan_mode, findings, context))
+    prior = list(findings)
+
+    results: dict = {}
+    pending = {}
+    next_idx = 1
+    aborted: Optional[BaseException] = None
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix=f"scan-{scan_id[:8]}") as pool:
+        try:
+            while next_idx < total or pending:
+                while next_idx < total and len(pending) < workers and aborted is None:
+                    scanner_cls = classes[next_idx]
+                    if on_step is not None:
+                        on_step(next_idx + 1, total, _name(scanner_cls))
+                    fut = pool.submit(_run_one, scan_id, scanner_cls, target_url, scan_mode, prior, context)
+                    pending[fut] = next_idx
+                    next_idx += 1
+                if not pending:
+                    break
+                done, _ = wait(list(pending), return_when=FIRST_COMPLETED)
+                for fut in done:
+                    idx = pending.pop(fut)
+                    try:
+                        results[idx] = fut.result()
+                    except _ABORTING_EXCEPTIONS as exc:
+                        aborted = aborted or exc
+                if aborted is not None:
+                    next_idx = total  # submit nothing more; let running scanners finish
+        except _ABORTING_EXCEPTIONS as exc:
+            aborted = exc
+            for fut in pending:
+                fut.cancel()
+    if aborted is not None:
+        raise aborted
+
+    for idx in range(1, total):
+        findings.extend(results.get(idx, []))
+    logger.debug("[%s] Scan context: %d fetch(es), %d reuse(s)", scan_id, context.fetches, context.hits)
     return findings
 
 
