@@ -63,19 +63,21 @@ def ip_allowed_for_host(host: str, ip) -> bool:
     return _check_ip_safety(ip)
 
 
-def resolve_validated(host: str, port: int) -> list:
+def resolve_validated(host: str, port: int, policy=None) -> list:
     """
     Resolve host and return its addrinfo entries, all of which passed the SSRF
-    policy. Raises BlockedAddressError if any address is blocked, so a host
-    that mixes public and internal records is refused as a whole.
+    policy (ip_allowed_for_host unless another policy(host, ip) is given).
+    Raises BlockedAddressError if any address is blocked, so a host that mixes
+    public and internal records is refused as a whole.
     """
+    allowed = policy or ip_allowed_for_host
     clean = host.strip("[]")
     infos = socket.getaddrinfo(clean, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
     if not infos:
         raise socket.gaierror(f"No address records for {clean}")
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%", 1)[0])
-        if not ip_allowed_for_host(clean, ip):
+        if not allowed(clean, ip):
             raise BlockedAddressError(f"{clean} resolved to blocked address {ip}")
     return infos
 
@@ -86,10 +88,11 @@ def guarded_create_connection(
     timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
     source_address=None,
     socket_options: Optional[Iterable] = None,
+    policy=None,
 ) -> socket.socket:
     """socket.create_connection() that only ever connects to validated addresses."""
     last_error: Optional[OSError] = None
-    for family, socktype, proto, _canon, sockaddr in resolve_validated(host, port):
+    for family, socktype, proto, _canon, sockaddr in resolve_validated(host, port, policy):
         ip = sockaddr[0]
         try:
             return urllib3_connection.create_connection(
@@ -101,6 +104,9 @@ def guarded_create_connection(
 
 
 class _GuardedConnectionMixin:
+    # Address policy (host, ip) -> bool; None means the scanner policy.
+    ip_policy = None
+
     def _new_conn(self) -> socket.socket:
         try:
             return guarded_create_connection(
@@ -109,6 +115,7 @@ class _GuardedConnectionMixin:
                 self.timeout,
                 source_address=self.source_address,
                 socket_options=self.socket_options,
+                policy=type(self).ip_policy,
             )
         except BlockedAddressError as exc:
             logger.warning("SSRF guard blocked connection: %s", exc)
@@ -142,11 +149,14 @@ class GuardedHTTPSConnectionPool(HTTPSConnectionPool):
 class GuardedHTTPAdapter(HTTPAdapter):
     """requests adapter whose connections are validated when the socket opens."""
 
+    http_pool_cls = GuardedHTTPConnectionPool
+    https_pool_cls = GuardedHTTPSConnectionPool
+
     def init_poolmanager(self, *args, **kwargs):
         super().init_poolmanager(*args, **kwargs)
         self.poolmanager.pool_classes_by_scheme = {
-            "http": GuardedHTTPConnectionPool,
-            "https": GuardedHTTPSConnectionPool,
+            "http": self.http_pool_cls,
+            "https": self.https_pool_cls,
         }
 
 

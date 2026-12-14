@@ -30,6 +30,8 @@ from core.lifecycle import (
 from core.api_auth import generate_api_key, verify_api_key
 from core.integrations.webhook import compute_webhook_signature, deliver_webhook_payload
 from core.integrations.jira import JiraIntegration
+from core.integrations.secrets import encrypt_secret
+from tests.ticketing_fakes import fake_jira
 from core.tasks.remediation_tasks import (
     evaluate_sla_breaches,
     expire_risk_acceptances,
@@ -340,23 +342,25 @@ class TestPhase4ExposureAndRemediationGovernance(unittest.TestCase):
     # 5. Integrations: Jira Adapter & Webhook HMAC Signing
     # =================================================================
     def test_jira_integration_creates_ticket_reference(self):
-        """Jira adapter creates external ticket reference without exposing secrets."""
+        """Jira adapter creates an issue through the REST API without exposing secrets."""
         integ = Integration(
             tenant_id=self.tenant_a,
             type="jira",
             name="Alpha Jira",
-            config_reference={"url": "https://jira.alpha.corp", "project_key": "SEC"},
-            secret_reference="JIRA_TOKEN_ENV",
+            config_reference={"url": "https://jira.alpha.corp", "project_key": "SEC", "auth_type": "bearer"},
         )
+        integ.secret_reference = encrypt_secret(integ.id, "pat-alpha-123")
         repository.create_integration(integ)
 
         finding = Finding(tenant_id=self.tenant_a, scan_id=self.scan_a.id, title="SQLi in Custom Plugin", priority_band="P1")
         repository.save_finding(finding)
 
-        adapter = JiraIntegration(integ)
-        ticket_ref = adapter.create_ticket(finding)
-        self.assertTrue(ticket_ref.external_ticket_id.startswith("SEC-"))
+        server = fake_jira(key="SEC-77")
+        ticket_ref = JiraIntegration(integ, session=server).create_ticket(finding)
+        self.assertEqual(ticket_ref.external_ticket_id, "SEC-77")
         self.assertIn("https://jira.alpha.corp/browse/", ticket_ref.external_url)
+        self.assertEqual(server.calls[0]["headers"]["Authorization"], "Bearer pat-alpha-123")
+        self.assertNotIn("pat-alpha-123", str(ticket_ref.__dict__))
 
     def test_webhook_hmac_sha256_signature_verification(self):
         """Webhook dispatcher computes and attaches valid X-Sentinel-Signature (HMAC-SHA256)."""

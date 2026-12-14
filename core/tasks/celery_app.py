@@ -84,6 +84,11 @@ celery_app.conf.update(
             "schedule": 3600.0,
             "options": {"queue": "maintenance"},
         },
+        "sync-ticket-status-every-15-minutes": {
+            "task": "core.tasks.sync_ticket_status",
+            "schedule": 900.0,
+            "options": {"queue": "maintenance"},
+        },
         "purge-expired-records-daily": {
             "task": "core.tasks.maintenance_tasks.purge_expired_records_task",
             "schedule": 86400.0,

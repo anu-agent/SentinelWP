@@ -25,8 +25,6 @@ from core.repository import (
     list_integrations,
     get_webhook_delivery,
     update_webhook_delivery,
-    list_ticket_references,
-    update_ticket_reference,
     save_daily_risk_snapshot,
 )
 from core.integrations.webhook import deliver_webhook_payload
@@ -183,20 +181,24 @@ def deliver_webhook(self, integration_id: str, event: str, payload: dict) -> dic
 @celery_app.task(name="core.tasks.sync_ticket_status", bind=True)
 def sync_ticket_status(self) -> dict:
     """
-    Synchronizes ticket status from external issue trackers (Jira, ServiceNow).
+    Synchronizes ticket status from Jira / ServiceNow and, on integrations with
+    auto-close, closes tickets whose finding was verified, closed or marked
+    false positive.
     """
-    tenants = list_tenants()
-    synced = 0
-    for tenant in tenants:
-        tickets = list_ticket_references(tenant.id)
-        for t in tickets:
-            # Poll adapter
-            integ = get_integration(t.integration_id, tenant_id=tenant.id)
-            if integ and integ.enabled:
-                t.last_sync_at = datetime.now(timezone.utc).isoformat()
-                update_ticket_reference(t)
-                synced += 1
-    return {"synced_tickets": synced}
+    from core import repository
+    from core.integrations.ticketing import sync_tenant_tickets
+
+    totals = {"synced_tickets": 0, "closed_tickets": 0, "failed_tickets": 0}
+    for tenant in list_tenants():
+        try:
+            res = sync_tenant_tickets(repository, tenant.id)
+        except Exception:
+            logger.exception("Ticket sync failed for tenant %s", tenant.id)
+            continue
+        totals["synced_tickets"] += res["synced"]
+        totals["closed_tickets"] += res["closed"]
+        totals["failed_tickets"] += res["failed"]
+    return totals
 
 
 @celery_app.task(name="core.tasks.generate_daily_risk_snapshot", bind=True)

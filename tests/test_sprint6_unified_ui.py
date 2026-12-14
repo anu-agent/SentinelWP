@@ -156,7 +156,8 @@ class TestSprint6UnifiedWorkspaces(unittest.TestCase):
         self.assertIn(b"Platform Governance &amp; Administration", resp.data)
         self.assertIn(b"General &amp; Profile", resp.data)
         self.assertIn(b"User Management", resp.data)
-        self.assertIn(b"API Keys &amp; Integrations", resp.data)
+        self.assertIn(b"API Keys", resp.data)
+        self.assertIn(b"tab=integrations", resp.data)
         self.assertIn(b"Security Audit Trail", resp.data)
 
     # --- 2. Legacy Route Compatibility & Graceful Redirects ---

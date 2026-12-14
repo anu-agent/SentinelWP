@@ -55,8 +55,8 @@ from core.lifecycle import (
     FALSE_POSITIVE_MIN_JUSTIFICATION,
 )
 from core.api_auth import require_scope, generate_api_key, caller_can_write
-from core.integrations.jira import JiraIntegration
-from core.integrations.servicenow import ServiceNowIntegration
+from core.integrations import ticketing
+from core.integrations.http import IntegrationError
 from core.integrations.webhook import deliver_webhook_payload
 from core.notifications import dispatch_finding_notification
 from core.risk_engine import compute_risk_score, compute_category_breakdown
@@ -2377,11 +2377,16 @@ def settings():
             pending_access_requests = []
 
     db_stats = {}
+    ticketing_integrations = []
     if session.get("role") == "admin":
         try:
             db_stats = repository.get_database_stats(tenant_id=tenant_id)
         except Exception:
             db_stats = {}
+        try:
+            ticketing_integrations = ticketing.list_ticketing_integrations(repository, tenant_id)
+        except Exception:
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     update_info = check_for_updates(force=False)
     return render_template(
@@ -2394,7 +2399,86 @@ def settings():
         audit_events=audit_events,
         pending_access_requests=pending_access_requests,
         db_stats=db_stats,
+        ticketing_integrations=ticketing_integrations,
+        ticketing_labels=ticketing.TYPE_LABELS,
+        has_credential=ticketing.has_credential,
+        private_network_allowed=_integrations_private_network_allowed(),
     )
+
+
+def _integrations_private_network_allowed() -> bool:
+    from core.integrations.http import private_network_allowed
+    return private_network_allowed()
+
+
+def _integrations_tab():
+    return redirect(url_for("settings", tab="integrations"))
+
+
+@app.route("/settings/integrations", methods=["POST"])
+@admin_required
+def create_ticketing_integration():
+    tenant_id = session.get("tenant_id", "default-tenant")
+    try:
+        integ = ticketing.build_integration(request.form, tenant_id=tenant_id)
+    except IntegrationError as exc:
+        flash(f"Integration not saved: {exc}", "error")
+        return _integrations_tab(), 400
+    repository.create_integration(integ)
+    _audit_ticketing(tenant_id, "integration_created", "integration", integ.id,
+                     integration_type=integ.type, url=integ.config_reference.get("url", ""))
+    flash(f"{integ.name} saved. Use Test connection to check it.", "success")
+    return _integrations_tab()
+
+
+def _tenant_ticketing_integration(integration_id: str):
+    tenant_id = session.get("tenant_id", "default-tenant")
+    integ = repository.get_integration(integration_id, tenant_id=tenant_id)
+    if not integ or (integ.type or "").lower() not in ticketing.TICKETING_TYPES:
+        abort(404)
+    return tenant_id, integ
+
+
+@app.route("/settings/integrations/<integration_id>", methods=["POST"])
+@admin_required
+def update_ticketing_integration(integration_id):
+    tenant_id, integ = _tenant_ticketing_integration(integration_id)
+    try:
+        integ = ticketing.build_integration(request.form, tenant_id=tenant_id, existing=integ)
+    except IntegrationError as exc:
+        flash(f"Integration not saved: {exc}", "error")
+        return _integrations_tab(), 400
+    repository.update_integration(integ)
+    _audit_ticketing(tenant_id, "integration_updated", "integration", integ.id, integration_type=integ.type,
+                     url=integ.config_reference.get("url", ""), enabled=integ.enabled,
+                     credential_changed=bool((request.form.get("secret") or "").strip()))
+    flash(f"{integ.name} updated.", "success")
+    return _integrations_tab()
+
+
+@app.route("/settings/integrations/<integration_id>/test", methods=["POST"])
+@admin_required
+def test_ticketing_integration(integration_id):
+    tenant_id, integ = _tenant_ticketing_integration(integration_id)
+    try:
+        message = ticketing.get_adapter(integ).test_connection()
+    except IntegrationError as exc:
+        _audit_ticketing(tenant_id, "integration_test", "integration", integ.id, result="failure", error=str(exc))
+        flash(f"{integ.name}: connection failed. {exc}", "error")
+        return _integrations_tab(), 502
+    _audit_ticketing(tenant_id, "integration_test", "integration", integ.id)
+    flash(f"{integ.name}: {message}.", "success")
+    return _integrations_tab()
+
+
+@app.route("/settings/integrations/<integration_id>/delete", methods=["POST"])
+@admin_required
+def delete_ticketing_integration(integration_id):
+    tenant_id, integ = _tenant_ticketing_integration(integration_id)
+    repository.delete_integration(integ.id, tenant_id)
+    _audit_ticketing(tenant_id, "integration_deleted", "integration", integ.id, integration_type=integ.type)
+    flash(f"{integ.name} deleted. Existing tickets stay in {ticketing.TYPE_LABELS[integ.type]}.", "success")
+    return _integrations_tab()
 
 
 @app.route("/admin/access-request/<event_id>/handle", methods=["POST"])
@@ -3209,6 +3293,7 @@ def finding_detail(finding_id):
     risk_acceptance = repository.get_risk_acceptance_by_finding(finding_id, tenant_id=tenant_id)
     tickets = repository.get_ticket_references_for_finding(finding_id, tenant_id=tenant_id)
     user_names = _tenant_user_names(tenant_id)
+    all_ticketing = ticketing.list_ticketing_integrations(repository, tenant_id)
 
     return render_template(
         "finding_detail.html",
@@ -3220,6 +3305,10 @@ def finding_detail(finding_id):
         remediation_actions=remediation_actions,
         risk_acceptance=risk_acceptance,
         tickets=tickets,
+        ticketing_integrations=[i for i in all_ticketing if i.enabled],
+        ticket_integrations={i.id: i.name for i in all_ticketing},
+        enabled_integration_ids={i.id for i in all_ticketing if i.enabled},
+        can_write=session.get("role") in ("admin", "analyst"),
         user_names=user_names,
         false_positive_actor=user_names.get(finding.false_positive_by, finding.false_positive_by or ""),
     )
@@ -3440,6 +3529,23 @@ def action_risk_acceptance(ra_id):
     return redirect(url_for("finding_detail", finding_id=ra.finding_id))
 
 
+def _audit_ticketing(tenant_id: str, action: str, resource_type: str, resource_id: str,
+                     result: str = "success", **metadata) -> None:
+    try:
+        repository.log_audit_event(
+            tenant_id=tenant_id,
+            actor_user_id=session.get("user_id", ""),
+            actor_username=session.get("username", ""),
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            result=result,
+            metadata=metadata,
+        )
+    except Exception as exc:
+        logger.warning("Could not record %s audit event: %s", action, exc)
+
+
 @app.route("/finding/<finding_id>/ticket", methods=["POST"])
 @analyst_required
 def create_ticket_route(finding_id):
@@ -3447,30 +3553,67 @@ def create_ticket_route(finding_id):
     finding = repository.get_finding(finding_id, tenant_id=tenant_id)
     if not finding:
         abort(404)
+    back = redirect(url_for("finding_detail", finding_id=finding_id))
 
-    itype = request.form.get("integration_type", "jira").lower()
-    integrations = repository.list_integrations(tenant_id, type=itype)
-    if not integrations:
-        integ = Integration(
-            tenant_id=tenant_id,
-            type=itype,
-            name=f"Primary {itype.capitalize()}",
-            enabled=True,
-            config_reference={"url": f"https://{itype}.internal.local", "project_key": "SEC"},
-        )
-        repository.create_integration(integ)
+    available = ticketing.list_ticketing_integrations(repository, tenant_id, enabled_only=True)
+    integration_id = (request.form.get("integration_id") or "").strip()
+    if integration_id:
+        integ = next((i for i in available if i.id == integration_id), None)
+        if integ is None:
+            abort(404)
     else:
-        integ = integrations[0]
+        # Legacy form field: pick the first enabled integration of that type.
+        itype = (request.form.get("integration_type") or "").strip().lower()
+        integ = next((i for i in available if not itype or i.type == itype), None)
+    if integ is None:
+        flash("No Jira or ServiceNow integration is enabled. An administrator can add one in "
+              "Settings → Integrations.", "error")
+        return back, 400
 
-    if itype == "jira":
-        adapter = JiraIntegration(integ)
+    existing = ticketing.open_ticket_for(repository, integ, finding)
+    if existing:
+        flash(f"Ticket {existing.external_ticket_id} is already open for this finding.", "info")
+        return back
+
+    try:
+        ref = ticketing.create_ticket(repository, integ, finding)
+    except IntegrationError as exc:
+        _audit_ticketing(tenant_id, "ticket_create_failed", "finding", finding.id, result="failure",
+                         integration_id=integ.id, integration_type=integ.type, error=str(exc))
+        flash(f"Could not create the {integ.name} ticket: {exc}", "error")
+        return back, 502
+
+    _audit_ticketing(tenant_id, "ticket_created", "finding", finding.id, integration_id=integ.id,
+                     integration_type=integ.type, external_ticket_id=ref.external_ticket_id)
+    flash(f"Ticket {ref.external_ticket_id} created in {integ.name}.", "success")
+    return back
+
+
+@app.route("/finding/<finding_id>/ticket/<ticket_id>/sync", methods=["POST"])
+@analyst_required
+def sync_ticket_route(finding_id, ticket_id):
+    tenant_id = session.get("tenant_id", "default-tenant")
+    finding = repository.get_finding(finding_id, tenant_id=tenant_id)
+    ref = repository.get_ticket_reference(ticket_id, tenant_id=tenant_id)
+    if not finding or not ref or ref.finding_id != finding.id:
+        abort(404)
+    back = redirect(url_for("finding_detail", finding_id=finding_id))
+    integ = repository.get_integration(ref.integration_id, tenant_id=tenant_id)
+    if not integ or not integ.enabled:
+        flash("The integration for this ticket is missing or disabled.", "error")
+        return back, 400
+    try:
+        outcome = ticketing.sync_ticket(repository, ref, integ, finding)
+    except IntegrationError as exc:
+        flash(f"Could not refresh {ref.external_ticket_id}: {exc}", "error")
+        return back, 502
+    if outcome["closed"]:
+        _audit_ticketing(tenant_id, "ticket_closed", "finding", finding.id, integration_id=integ.id,
+                         external_ticket_id=ref.external_ticket_id)
+        flash(f"{ref.external_ticket_id} was closed because the finding is resolved.", "success")
     else:
-        adapter = ServiceNowIntegration(integ)
-
-    ticket_ref = adapter.create_ticket(finding)
-    repository.create_ticket_reference(ticket_ref)
-    flash(f"Ticket {ticket_ref.external_ticket_id} created successfully.", "success")
-    return redirect(url_for("finding_detail", finding_id=finding_id))
+        flash(f"{ref.external_ticket_id} is {ref.status.replace('_', ' ')}.", "success")
+    return back
 
 
 @app.route("/finding/<finding_id>/verify", methods=["POST"])

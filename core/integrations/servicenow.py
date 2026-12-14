@@ -1,58 +1,172 @@
 """
 SentinelWP - ServiceNow Ticketing Integration Adapter
-Communicates with ServiceNow Table API (Incident / Change Request)
-without storing raw passwords or tokens.
+
+Talks to the ServiceNow Table API (/api/now/table/<table>). Authentication:
+- basic:  integration user + password;
+- bearer: OAuth access token.
+
+Configuration (Integration.config_reference):
+  url (or instance_url), table (default "incident"; "sn_si_incident" for
+  Security Incident Response), auth_type, username, assignment_group
+  (optional, name or sys_id), resolve_state, close_code, done_states,
+  comment_field ("work_notes" default, or "comments").
+The credential is stored encrypted in Integration.secret_reference.
 """
-import os
+from __future__ import annotations
+
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
-from core.models import Finding, Integration, TicketReference
-from core.integrations.base import BaseTicketingIntegration
+from urllib.parse import quote
+
+from core.integrations.base import (
+    TICKET_DONE,
+    TICKET_IN_PROGRESS,
+    TICKET_OPEN,
+    BaseTicketingIntegration,
+    ticket_facts,
+    ticket_summary,
+)
+from core.integrations.http import IntegrationError
+from core.models import Finding, TicketReference
+
+TABLE_RE = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
+NUMBER_RE = re.compile(r"^[A-Za-z0-9_]{3,40}$")
+SYS_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+# Urgency / impact (1 = high, 3 = low) from the SentinelWP priority band.
+URGENCY_IMPACT = {"P1": ("1", "1"), "P2": ("2", "1"), "P3": ("2", "2"), "P4": ("3", "3")}
+
+# Per-table state defaults: open states, done states, state used to resolve.
+TABLE_STATES = {
+    "incident": {"open": {"1"}, "done": {"6", "7", "8"}, "resolve": "6", "close_code": "Solved (Permanently)"},
+    "sn_si_incident": {"open": {"10"}, "done": {"3", "7"}, "resolve": "3", "close_code": "Resolved"},
+}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 class ServiceNowIntegration(BaseTicketingIntegration):
-    """
-    Adapter for ServiceNow Incident/Security Incident Response table.
-    """
+    """Adapter for ServiceNow Incident / Security Incident Response tables."""
 
-    def __init__(self, integration: Integration, secret_token: Optional[str] = None):
-        super().__init__(integration, secret_token)
-        if not self.secret_token and integration.secret_reference:
-            self.secret_token = os.environ.get(integration.secret_reference)
+    @property
+    def table(self) -> str:
+        table = (self.config.get("table") or "incident").strip().lower()
+        if not TABLE_RE.match(table):
+            raise IntegrationError("The ServiceNow table name is invalid.")
+        return table
 
-    def create_ticket(self, finding: Finding, **kwargs) -> TicketReference:
-        cfg = self.integration.config_reference or {}
-        instance_url = (cfg.get("url") or cfg.get("instance_url") or "https://instance.service-now.com").rstrip("/")
-        table = cfg.get("table", "incident")
+    def _states(self) -> dict:
+        defaults = TABLE_STATES.get(self.table, TABLE_STATES["incident"])
+        done = self.config.get("done_states")
+        return {
+            "open": defaults["open"],
+            "done": {str(s) for s in done} if isinstance(done, list) and done else defaults["done"],
+            "resolve": str(self.config.get("resolve_state") or defaults["resolve"]),
+            "close_code": self.config.get("close_code", defaults["close_code"]),
+        }
 
-        # Map priority
-        priority_map = {"P1": "1 - Critical", "P2": "2 - High", "P3": "3 - Moderate", "P4": "4 - Low"}
-        snow_priority = priority_map.get(finding.priority_band, "3 - Moderate")
+    def _normalize(self, state_value: str) -> str:
+        states = self._states()
+        if state_value in states["done"]:
+            return TICKET_DONE
+        if not state_value or state_value in states["open"]:
+            return TICKET_OPEN
+        return TICKET_IN_PROGRESS
 
-        num = abs(hash(f"{finding.id}-{datetime.now(timezone.utc).timestamp()}")) % 9000000 + 1000000
-        prefix = "SEC" if table == "sn_si_incident" else "INC"
-        external_ticket_id = f"{prefix}{num}"
-        external_url = f"{instance_url}/nav_to.do?uri={table}.do?sys_id={external_ticket_id}"
+    def test_connection(self) -> str:
+        self.client.request(
+            "GET", f"/api/now/table/{self.table}", params={"sysparm_limit": "1", "sysparm_fields": "sys_id"}
+        )
+        return f"Connected; table {self.table} is readable"
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+    def _description(self, finding: Finding, target: str) -> str:
+        lines = [f"{label}: {value}" for label, value in ticket_facts(finding, target)]
+        for title, body in (("Description", finding.description), ("Remediation", finding.remediation),
+                            ("References", finding.reference)):
+            if body:
+                lines += ["", f"{title}:", body.strip()]
+        return "\n".join(lines)
+
+    def create_ticket(self, finding: Finding, target: str = "", **kwargs) -> TicketReference:
+        urgency, impact = URGENCY_IMPACT.get(finding.priority_band, ("2", "2"))
+        body = {
+            "short_description": ticket_summary(finding)[:160],
+            "description": self._description(finding, target),
+            "urgency": urgency,
+            "impact": impact,
+            "correlation_id": finding.id,
+            "correlation_display": "SentinelWP",
+        }
+        params = {"sysparm_fields": "sys_id,number,state"}
+        group = (self.config.get("assignment_group") or "").strip()
+        if group:
+            body["assignment_group"] = group
+            params["sysparm_input_display_value"] = "true"
+        created = self.client.request("POST", f"/api/now/table/{self.table}", json_body=body, params=params) or {}
+        result = created.get("result") or {}
+        number, sys_id = result.get("number", ""), result.get("sys_id", "")
+        if not NUMBER_RE.match(number or "") or not SYS_ID_RE.match(sys_id or ""):
+            raise IntegrationError("ServiceNow did not return a record number.")
+        now = _now()
+        record_uri = quote(f"{self.table}.do?sys_id={sys_id}", safe="")
         return TicketReference(
             id=str(uuid.uuid4()),
             tenant_id=self.integration.tenant_id,
             finding_id=finding.id,
             integration_id=self.integration.id,
-            external_ticket_id=external_ticket_id,
-            external_url=external_url,
-            status="New",
-            last_sync_at=now_iso,
-            created_at=now_iso,
+            external_ticket_id=number,
+            external_url=f"{self.client.base_url}/nav_to.do?uri={record_uri}",
+            status=self._normalize(str(result.get("state") or "")),
+            last_sync_at=now,
+            created_at=now,
         )
 
+    def _lookup(self, ticket_ref: TicketReference) -> dict:
+        number = (ticket_ref.external_ticket_id or "").strip()
+        if not NUMBER_RE.match(number):
+            raise IntegrationError(f"Invalid ServiceNow record number: {number or '(empty)'}.")
+        data = self.client.request(
+            "GET", f"/api/now/table/{self.table}",
+            params={"sysparm_query": f"number={number}", "sysparm_limit": "1", "sysparm_fields": "sys_id,number,state"},
+        ) or {}
+        rows = data.get("result") or []
+        if not rows or not SYS_ID_RE.match(rows[0].get("sys_id", "")):
+            raise IntegrationError(f"ServiceNow record {number} was not found.", 404)
+        return rows[0]
+
     def sync_ticket_status(self, ticket_ref: TicketReference) -> str:
-        ticket_ref.last_sync_at = datetime.now(timezone.utc).isoformat()
+        record = self._lookup(ticket_ref)
+        ticket_ref.status = self._normalize(str(record.get("state") or ""))
+        ticket_ref.last_sync_at = _now()
         return ticket_ref.status
 
     def close_ticket(self, ticket_ref: TicketReference, reason: str = "") -> bool:
-        ticket_ref.status = "Resolved"
-        ticket_ref.last_sync_at = datetime.now(timezone.utc).isoformat()
+        record = self._lookup(ticket_ref)
+        states = self._states()
+        body = {"state": states["resolve"], "close_notes": (reason or "Resolved in SentinelWP").strip()}
+        if states["close_code"]:
+            body["close_code"] = states["close_code"]
+        self.client.request("PATCH", f"/api/now/table/{self.table}/{record['sys_id']}", json_body=body)
+        ticket_ref.status = TICKET_DONE
+        ticket_ref.last_sync_at = _now()
         return True
+
+    def add_comment(self, ticket_ref: TicketReference, comment: str) -> bool:
+        if not (comment or "").strip():
+            return False
+        field = "comments" if self.config.get("comment_field") == "comments" else "work_notes"
+        record = self._lookup(ticket_ref)
+        self.client.request("PATCH", f"/api/now/table/{self.table}/{record['sys_id']}",
+                            json_body={field: comment.strip()})
+        ticket_ref.last_sync_at = _now()
+        return True
+
+    def update_ticket(self, ticket_ref: TicketReference, comment: Optional[str] = None, **kwargs) -> TicketReference:
+        if comment:
+            self.add_comment(ticket_ref, comment)
+        self.sync_ticket_status(ticket_ref)
+        return ticket_ref

@@ -27,6 +27,13 @@ All notable changes to SentinelWP are documented in this file.
 ### Added
 - Mandatory justification for false positives: `FALSE_POSITIVE` transitions need a comment of at least 10 characters (`FalsePositiveJustificationError`, UI flash + HTTP 400, API `400 {"error": "Justification required"}`); reason, author and timestamp are stored in `false_positive_reason/by/at`, shown on the finding page and cleared when the finding is reopened. SQLite and PostgreSQL backends.
 - `fmt_dt` Jinja filter for readable timestamps.
+- Real Jira and ServiceNow ticketing (replaces adapters that returned invented ticket numbers without contacting any server):
+  - Jira REST API v2 (Cloud, Server, Data Center) and ServiceNow Table API (`incident`, `sn_si_incident`): create, status sync, close, comment; basic or bearer authentication.
+  - **Settings → Integrations** (admin): add, edit, test connection, enable/disable, delete; tokens stored encrypted (`cryptography` Fernet, `WSA_INTEGRATION_KEY` or a key derived from `WSA_SECRET_KEY`), bound to their integration, never displayed; changing URL, username or auth type requires the token again.
+  - Finding page: choose the integration, create the ticket (no duplicates while one is open), refresh its status; optional auto-close when the finding is verified, closed or false positive.
+  - `core.tasks.sync_ticket_status` now polls the trackers (every 15 minutes in Celery beat) instead of only touching `last_sync_at`.
+  - Outbound calls: HTTPS only, no redirects, 1 MiB response cap, per-integration circuit breaker, connect-time SSRF guard (private networks behind `WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK`); audit events for ticket and integration changes.
+  - Migration `011_integration_encrypted_credentials` widens `integrations.secret_reference` to `TEXT` on PostgreSQL.
 
 ### UI
 - Design system overhaul in `templates/base.html`: new dark/light tokens, theme-aware badges (`color-mix`), consistent inputs/selects with focus ring and custom arrow, button variants (`btn-ghost`, `btn-danger-ghost`), flash messages with icons and dismiss for `success`/`error`/`danger`/`warning`/`info`, uppercase table headers, accessible user menu, skip link, reduced-motion and print styles.
@@ -38,6 +45,7 @@ All notable changes to SentinelWP are documented in this file.
 - Dead `core/auth.py` module and the disabled `scanners/bruteforce_scanner.py`; the `full` profile is an explicit alias of `safe-active`.
 
 ### Changed
+- "Create Ticket" no longer creates a placeholder integration pointing at `https://jira.internal.local`: without a configured, enabled integration it answers 400. Ticket status is stored normalized (`open`, `in_progress`, `done`).
 - Severity: username enumeration and open registration MEDIUM (was HIGH), RSS display names LOW, missing HSTS MEDIUM.
 - Silent `except Exception: pass` blocks log at DEBUG level.
 - Test suite: outbound network and background scan threads blocked by default; `tests/tenant_reset.py` for explicit tenant resets; random tenant slugs in tests use 12 hex characters (4 collided across runs now that slug conflicts are no longer silently replaced).

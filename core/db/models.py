@@ -659,7 +659,7 @@ class IntegrationModel(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     config_reference: Mapped[Dict[str, Any]] = mapped_column(SafeJSON, default=dict, nullable=False)
-    secret_reference: Mapped[str] = mapped_column(String(255), default="", nullable=False)  # env var name
+    secret_reference: Mapped[str] = mapped_column(Text, default="", nullable=False)  # encrypted credential (enc:v1:...)
     created_at: Mapped[str] = mapped_column(String(64), default=utcnow_str, nullable=False)
     updated_at: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 

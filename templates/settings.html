@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Administration - SentinelWP Enterprise{% endblock %}
 {% block content %}
+{% from "_integration_form.html" import integration_fields %}
 <div class="workspace-header">
     <div>
         <h2>Platform Governance &amp; Administration</h2>
@@ -29,11 +30,16 @@
     {% if session.get('role') in ('admin', 'analyst') %}
     <a href="{{ url_for('settings', tab='api') }}" class="workspace-tab {% if active_tab == 'api' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-        API Keys &amp; Integrations
+        API Keys
         <span class="tab-badge">{{ api_keys | length }} keys</span>
     </a>
     {% endif %}
     {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('settings', tab='integrations') }}" class="workspace-tab {% if active_tab == 'integrations' %}active{% endif %}">
+        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+        Integrations
+        <span class="tab-badge">{{ ticketing_integrations | length }}</span>
+    </a>
     <a href="{{ url_for('settings', tab='audit') }}" class="workspace-tab {% if active_tab == 'audit' %}active{% endif %}">
         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
         Security Audit Trail
@@ -219,6 +225,155 @@
     <p style="font-size:13px; color:var(--text-muted);">No active API keys created. Use <code>POST /api/v1/api-keys</code> to generate tokens.</p>
     {% endif %}
 </div>
+
+{% elif active_tab == 'integrations' and session.get('role') == 'admin' %}
+<!-- TAB: TICKETING INTEGRATIONS (ADMIN ONLY) -->
+<style>
+.ig-wrap { display:flex; flex-direction:column; gap:20px; padding:24px; }
+.ig-intro { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+.ig-intro h3 { font-size:18px; font-weight:600; color:var(--text-primary); margin:0; }
+.ig-intro p { font-size:13px; color:var(--text-muted); margin:4px 0 0; max-width:720px; }
+.ig-note { display:flex; gap:10px; align-items:flex-start; font-size:12.5px; color:var(--text-secondary);
+    background:var(--bg-inset); border:1px solid var(--border); border-radius:var(--radius); padding:10px 12px; }
+.ig-note svg { flex:none; margin-top:1px; color:var(--text-muted); }
+.ig-note code { font-size:11.5px; }
+.ig-list { display:flex; flex-direction:column; gap:12px; }
+.ig-item { border:1px solid var(--border); border-radius:var(--radius-lg, var(--radius)); background:var(--bg-secondary); }
+.ig-head { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 18px; flex-wrap:wrap; }
+.ig-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
+.ig-title strong { font-size:14.5px; color:var(--text-primary); }
+.ig-meta { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:12px; color:var(--text-muted); margin-top:6px; }
+.ig-meta span { overflow-wrap:anywhere; }
+.ig-meta b { font-weight:500; color:var(--text-secondary); }
+.ig-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.ig-actions form { margin:0; }
+.ig-item details { border-top:1px solid var(--border); }
+.ig-item summary { cursor:pointer; padding:10px 18px; font-size:12.5px; font-weight:500; color:var(--text-secondary); list-style:none; }
+.ig-item summary::-webkit-details-marker { display:none; }
+.ig-item summary::before { content:"\203A"; display:inline-block; margin-right:8px; transition:transform .15s; }
+.ig-item details[open] summary::before { transform:rotate(90deg); }
+.ig-item details form { padding:4px 18px 18px; }
+.ig-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 16px; }
+.ig-span-2 { grid-column:1 / -1; }
+.ig-opt { font-weight:400; color:var(--text-muted); font-size:11.5px; margin-left:4px; }
+.ig-checks { display:flex; flex-direction:column; gap:8px; margin:2px 0 16px; }
+.ig-check { display:flex !important; align-items:center; gap:8px; font-size:13px !important; color:var(--text-secondary); cursor:pointer; }
+.ig-new { border:1px dashed var(--border-strong); border-radius:var(--radius-lg, var(--radius)); padding:18px; }
+.ig-new h4 { margin:0 0 14px; font-size:14px; color:var(--text-primary); }
+@media (max-width: 760px) { .ig-grid { grid-template-columns:minmax(0,1fr); } .ig-wrap { padding:16px; } .ig-head, .ig-item summary { padding-left:14px; padding-right:14px; } .ig-item details form { padding:4px 14px 14px; } .ig-new { padding:14px; } }
+</style>
+<div class="card ig-wrap">
+    <div class="ig-intro">
+        <div>
+            <h3>Ticketing Integrations</h3>
+            <p>Open Jira issues or ServiceNow records from a finding, keep their status in sync and, optionally, close them when the finding is resolved.</p>
+        </div>
+    </div>
+    <div class="ig-note">
+        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        <div>
+            Tokens are stored encrypted and never shown again. Only <code>https://</code> endpoints are accepted.
+            {% if private_network_allowed %}
+            Servers on private networks are allowed (<code>WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK</code>).
+            {% else %}
+            Servers on private networks are blocked; for an on-premise server set <code>WSA_INTEGRATIONS_ALLOW_PRIVATE_NETWORK=true</code>.
+            {% endif %}
+            Status sync runs every 15 minutes with the Celery worker, or on demand from a finding.
+        </div>
+    </div>
+
+    {% if ticketing_integrations %}
+    <div class="ig-list">
+        {% for integ in ticketing_integrations %}
+        {% set cfg = integ.config_reference or {} %}
+        <div class="ig-item">
+            <div class="ig-head">
+                <div style="min-width:0;">
+                    <div class="ig-title">
+                        <strong>{{ integ.name }}</strong>
+                        <span class="badge badge-primary">{{ ticketing_labels.get(integ.type, integ.type) }}</span>
+                        {% if integ.enabled %}<span class="badge badge-success">Enabled</span>{% else %}<span class="badge badge-secondary">Disabled</span>{% endif %}
+                        {% if not has_credential(integ) %}<span class="badge badge-warning">No credential</span>{% endif %}
+                        {% if cfg.get('auto_close') %}<span class="badge badge-info">Auto-close</span>{% endif %}
+                    </div>
+                    <div class="ig-meta">
+                        <span><b>URL</b> {{ cfg.get('url') or cfg.get('instance_url') or '-' }}</span>
+                        {% if integ.type == 'jira' %}
+                        <span><b>Project</b> {{ cfg.get('project_key', '-') }} &middot; {{ cfg.get('issue_type', 'Bug') }}</span>
+                        {% else %}
+                        <span><b>Table</b> {{ cfg.get('table', 'incident') }}</span>
+                        {% endif %}
+                        <span><b>Auth</b> {% if cfg.get('auth_type') == 'bearer' %}Bearer token{% else %}{{ cfg.get('username') or 'Basic' }}{% endif %}</span>
+                    </div>
+                </div>
+                <div class="ig-actions">
+                    {% if has_credential(integ) %}
+                    <form method="POST" action="{{ url_for('test_ticketing_integration', integration_id=integ.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary btn-sm">Test connection</button>
+                    </form>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('delete_ticketing_integration', integration_id=integ.id) }}"
+                          onsubmit="return confirm('Delete {{ integ.name|e }}? Links to its tickets are removed from SentinelWP; the tickets themselves are not deleted.');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
+                    </form>
+                </div>
+            </div>
+            <details>
+                <summary>Edit settings</summary>
+                <form method="POST" action="{{ url_for('update_ticketing_integration', integration_id=integ.id) }}" data-ig-form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {{ integration_fields(integ, has_credential(integ)) }}
+                    <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+                </form>
+            </details>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <strong>No ticketing integration yet</strong>
+        <p style="margin:6px 0 0;">Add Jira or ServiceNow below to create tickets from findings.</p>
+    </div>
+    {% endif %}
+
+    <div class="ig-new">
+        <h4>Add integration</h4>
+        <form method="POST" action="{{ url_for('create_ticketing_integration') }}" data-ig-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ integration_fields(None, False) }}
+            <button type="submit" class="btn btn-primary">Add integration</button>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    function sync(form) {
+        var typeSel = form.querySelector('[data-ig-type]');
+        var authSel = form.querySelector('[data-ig-auth]');
+        var type = typeSel ? typeSel.value : null;
+        form.querySelectorAll('[data-for]').forEach(function (el) {
+            if (type === null) { return; }
+            var on = el.getAttribute('data-for') === type;
+            el.hidden = !on;
+            el.querySelectorAll('input,select').forEach(function (i) { i.disabled = !on; });
+        });
+        form.querySelectorAll('[data-for][hidden] input').forEach(function (i) { i.disabled = true; });
+        var basic = authSel && authSel.value === 'basic';
+        form.querySelectorAll('[data-auth="basic"]').forEach(function (el) {
+            el.hidden = !basic;
+            el.querySelectorAll('input').forEach(function (i) { i.disabled = !basic; });
+        });
+    }
+    document.querySelectorAll('[data-ig-form]').forEach(function (form) {
+        form.addEventListener('change', function (e) {
+            if (e.target.matches('[data-ig-type],[data-ig-auth]')) { sync(form); }
+        });
+        sync(form);
+    });
+})();
+</script>
 
 {% elif active_tab == 'audit' and session.get('role') == 'admin' %}
 <!-- TAB 4: AUDIT LOG (ADMIN ONLY) -->

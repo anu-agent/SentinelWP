@@ -42,6 +42,8 @@ from core.api_auth import generate_api_key, verify_api_key
 from core.integrations.webhook import compute_webhook_signature, deliver_webhook_payload
 from core.integrations.jira import JiraIntegration
 from core.integrations.servicenow import ServiceNowIntegration
+from core.integrations.secrets import encrypt_secret
+from tests.ticketing_fakes import fake_jira, fake_servicenow
 from core.tasks.remediation_tasks import (
     evaluate_sla_breaches,
     expire_risk_acceptances,
@@ -538,49 +540,60 @@ class TestPhase4ComprehensiveGovernance(unittest.TestCase):
     # Section 74: Ticketing integration (Jira & ServiceNow mocks, secrets safe)
     # =================================================================
     def test_section_74_ticketing_integration_jira_and_servicenow_secrets_safe(self):
-        """Tests Jira & ServiceNow adapters: create, update, close, ensuring secret tokens are not leaked."""
+        """Jira & ServiceNow adapters create, update and close tickets; the token never leaks."""
+        token = "SECRET_TOKEN_XYZ_DO_NOT_LEAK"
         integ = Integration(
             tenant_id=self.tenant_a,
             type="jira",
             name="Jira Integration",
-            config_reference={"url": "https://jira.enterprise.com", "project_key": "SEC"},
-            secret_reference="SECRET_TOKEN_XYZ_DO_NOT_LEAK",
+            config_reference={"url": "https://jira.enterprise.com", "project_key": "SEC",
+                              "auth_type": "basic", "username": "bot@enterprise.com"},
         )
+        integ.secret_reference = encrypt_secret(integ.id, token)
         repository.create_integration(integ)
+        self.assertNotIn(token, repository.get_integration(integ.id, tenant_id=self.tenant_a).secret_reference)
 
         finding = Finding(tenant_id=self.tenant_a, scan_id=self.scan_a1.id, title="Critical SQL Injection", priority_band="P1")
         repository.save_finding(finding)
 
-        adapter = JiraIntegration(integ)
+        server = fake_jira(key="SEC-4242")
+        adapter = JiraIntegration(integ, session=server)
         ticket_ref = adapter.create_ticket(finding)
 
-        self.assertIsNotNone(ticket_ref.external_ticket_id)
-        self.assertTrue(ticket_ref.external_ticket_id.startswith("SEC-"))
-        self.assertIn("https://jira.enterprise.com/browse/", ticket_ref.external_url)
+        self.assertEqual(ticket_ref.external_ticket_id, "SEC-4242")
+        self.assertEqual(ticket_ref.external_url, "https://jira.enterprise.com/browse/SEC-4242")
+        create = server.find("POST", r"/rest/api/2/issue")[0]
+        self.assertEqual(create["auth"], ("bot@enterprise.com", token))
+        self.assertEqual(create["json"]["fields"]["priority"], {"name": "Highest"})
 
-        # Update and close
-        update_ok = adapter.update_ticket(ticket_ref, status="In Progress", comment="Assigned to AppSec team")
-        self.assertTrue(update_ok)
+        # Update (comment + status refresh) and close
+        adapter.update_ticket(ticket_ref, comment="Assigned to AppSec team")
+        self.assertEqual(server.find("POST", r"/rest/api/2/issue/SEC-4242/comment")[0]["json"],
+                         {"body": "Assigned to AppSec team"})
+        self.assertTrue(adapter.close_ticket(ticket_ref, reason="Fix validated"))
+        self.assertEqual(server.find("POST", r"/rest/api/2/issue/SEC-4242/transitions")[0]["json"],
+                         {"transition": {"id": "31"}})
+        self.assertEqual(ticket_ref.status, "done")
 
-        close_ok = adapter.update_ticket(ticket_ref, status="Done", comment="Fix validated")
-        self.assertTrue(close_ok)
-
-        # Verify secret_reference is never exposed in ticket reference or finding logs
-        self.assertNotIn("SECRET_TOKEN_XYZ_DO_NOT_LEAK", str(ticket_ref.__dict__))
+        # The token appears only in the auth tuple, never in the ticket or request bodies
+        self.assertNotIn(token, str(ticket_ref.__dict__))
+        self.assertNotIn(token, json.dumps([c["json"] for c in server.calls]))
 
         # ServiceNow adapter test
         sn_integ = Integration(
             tenant_id=self.tenant_a,
             type="servicenow",
             name="SNOW Incident Sync",
-            config_reference={"instance_url": "https://snow.example.com", "table": "incident"},
-            secret_reference="SNOW_API_PASS",
+            config_reference={"instance_url": "https://snow.example.com", "table": "incident",
+                              "auth_type": "basic", "username": "svc_sentinel"},
         )
+        sn_integ.secret_reference = encrypt_secret(sn_integ.id, "SNOW_API_PASS")
         repository.create_integration(sn_integ)
-        sn_adapter = ServiceNowIntegration(sn_integ)
-        sn_ref = sn_adapter.create_ticket(finding)
-        self.assertTrue(sn_ref.external_ticket_id.startswith("INC"))
+        sn_server = fake_servicenow(number="INC0042001")
+        sn_ref = ServiceNowIntegration(sn_integ, session=sn_server).create_ticket(finding)
+        self.assertEqual(sn_ref.external_ticket_id, "INC0042001")
         self.assertIn("https://snow.example.com/nav_to.do", sn_ref.external_url)
+        self.assertEqual(sn_server.calls[0]["json"]["correlation_id"], finding.id)
 
     # =================================================================
     # Section 75: Webhooks (HMAC SHA-256 signature, retry, dedup)

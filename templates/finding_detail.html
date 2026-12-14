@@ -27,6 +27,11 @@
     .fd-transition-form { grid-template-columns:1fr; }
     .fd-transition-form .form-hint { grid-column:auto; }
 }
+.fd-ticket { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 12px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:6px; font-size:12px; }
+.fd-ticket-key { font-weight:600; color:var(--accent); }
+.fd-ticket-meta { font-size:11px; color:var(--text-muted); margin-top:2px; overflow-wrap:anywhere; }
+.fd-ticket-form { display:flex; gap:6px; margin-top:10px; }
+.fd-ticket-form select { flex:1; min-width:0; padding:6px 30px 6px 10px; font-size:12.5px; }
 </style>
 {% set prio_badge = {'P1': 'badge-critical', 'P2': 'badge-high', 'P3': 'badge-medium'}.get(finding.priority_band, 'badge-info') %}
 {% set status_badge = {'OPEN': 'badge-danger', 'REOPENED': 'badge-danger', 'NEW': 'badge-danger', 'IN_PROGRESS': 'badge-primary', 'ACKNOWLEDGED': 'badge-primary', 'REMEDIATED': 'badge-success', 'VERIFIED': 'badge-success', 'VERIFICATION_PENDING': 'badge-warning', 'RISK_ACCEPTED': 'badge-warning'}.get(finding.status, 'badge-info') %}
@@ -315,27 +320,48 @@
 
         <!-- External Tickets -->
         <div class="card" style="background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius); padding:18px;">
-            <h4 style="font-size:13px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin:0 0 12px;">Ticketing Integration</h4>
-            {% if tickets %}
+            <h4 style="font-size:13px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin:0 0 12px;">Tickets</h4>
             {% for t in tickets %}
-            <div style="padding:8px 12px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:6px; font-size:12px; display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <a href="{{ t.external_url }}" target="_blank" rel="noopener noreferrer" style="font-weight:600; color:var(--accent);">{{ t.external_ticket_id }}</a>
-                    <div style="font-size:10px; color:var(--text-muted);">Synced: {{ t.last_sync_at|fmt_dt if t.last_sync_at else 'Never' }}</div>
+            <div class="fd-ticket">
+                <div style="min-width:0;">
+                    <a href="{{ t.external_url }}" target="_blank" rel="noopener noreferrer" class="fd-ticket-key">{{ t.external_ticket_id }}</a>
+                    <div class="fd-ticket-meta">{{ ticket_integrations.get(t.integration_id, 'Removed integration') }}</div>
+                    <div class="fd-ticket-meta">Synced <span style="white-space:nowrap;">{{ t.last_sync_at|fmt_dt if t.last_sync_at else 'never' }}</span></div>
                 </div>
-                <span style="font-weight:600; font-size:11px;">{{ t.status }}</span>
+                <div style="display:flex; align-items:center; gap:6px; flex:none;">
+                    <span class="badge {% if t.status == 'done' %}badge-success{% elif t.status == 'in_progress' %}badge-warning{% else %}badge-info{% endif %}">{{ t.status|replace('_', ' ')|title }}</span>
+                    {% if can_write and t.integration_id in enabled_integration_ids %}
+                    <form method="POST" action="{{ url_for('sync_ticket_route', finding_id=finding.id, ticket_id=t.id) }}" style="margin:0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-ghost btn-sm" title="Refresh status" aria-label="Refresh status of {{ t.external_ticket_id }}">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
             </div>
             {% endfor %}
-            {% else %}
+            {% if not tickets %}
             <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">No external tickets linked.</p>
-            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" style="display:flex; gap:6px;">
+            {% endif %}
+            {% if can_write %}
+            {% if ticketing_integrations %}
+            <form method="POST" action="{{ url_for('create_ticket_route', finding_id=finding.id) }}" class="fd-ticket-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <select name="integration_type" style="padding:4px 8px; font-size:12px; flex:1;">
-                    <option value="jira">Jira Cloud / Server</option>
-                    <option value="servicenow">ServiceNow Incident</option>
+                <label for="fd-ticket-integration" class="sr-only">Integration</label>
+                <select id="fd-ticket-integration" name="integration_id">
+                    {% for i in ticketing_integrations %}
+                    <option value="{{ i.id }}">{{ i.name }}</option>
+                    {% endfor %}
                 </select>
-                <button type="submit" class="btn btn-secondary btn-sm">Create Ticket</button>
+                <button type="submit" class="btn btn-secondary btn-sm">Create ticket</button>
             </form>
+            {% else %}
+            <p class="form-hint" style="margin:4px 0 0;">
+                No Jira or ServiceNow integration is enabled.
+                {% if session.get('role') == 'admin' %}<a href="{{ url_for('settings', tab='integrations') }}">Configure one</a>.{% else %}Ask an administrator to configure one.{% endif %}
+            </p>
+            {% endif %}
             {% endif %}
         </div>
 
