@@ -93,8 +93,13 @@ def run_restore(backup_file: str, target_path: Optional[str] = None) -> bool:
     if not b_path.exists():
         raise FileNotFoundError(f"Backup file not found: {b_path}")
 
-    # 1. Verify integrity
-    verify_backup_integrity(b_path)
+    # 1. Verify integrity - a backup that cannot be verified MUST NOT be restored,
+    # since its content is fed directly into gzip/psql and could contain
+    # malicious payloads (e.g. psql meta-commands or COPY ... TO/FROM PROGRAM).
+    if not verify_backup_integrity(b_path):
+        raise ValueError(
+            f"Refusing to restore unverified backup: no SHA-256 checksum found for {b_path}."
+        )
 
     # 2. Perform restore based on database backend
     if "sentinelwp_pg_" in b_path.name or "postgresql" in DATABASE_URL:
