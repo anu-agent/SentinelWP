@@ -37,7 +37,7 @@ from core.db.session import verify_operational_persistence_guard
 from core import repository
 from core.auth import create_user, verify_password, hash_password, authenticate_login_user
 from core.models import (
-    UserRole, UserStatus, ScanStatus, Severity, ScheduledScan,
+    UserRole, UserStatus, ScanResult, ScanStatus, Severity, ScheduledScan,
     Tenant, Asset, ScanAuthorization, AuditEvent,
     ScanJob, ScanJobStatus, ScheduledRun,
     Finding, FindingComment, Remediation, RemediationAction,
@@ -3481,36 +3481,21 @@ def verify_finding(finding_id):
     if not finding:
         abort(404)
 
-    if finding.status not in (FindingStatus.VERIFICATION_PENDING.value, FindingStatus.VERIFIED.value):
-        try:
-            repository.transition_finding_status(
-                finding_id=finding.id,
-                new_status=FindingStatus.VERIFICATION_PENDING.value,
-                actor_user_id=session.get("user_id", "analyst"),
-                tenant_id=tenant_id,
-                comment="Verification scan dispatched"
-            )
-        except Exception:
-            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
-
+    # Re-scan the target the finding came from: its asset, else its original
+    # scan. Never fall back to an unrelated host.
     asset = repository.get_asset(finding.asset_id, tenant_id=tenant_id) if finding.asset_id else None
-    target_url = asset.canonical_url if asset else "https://example.com"
+    target_url = asset.canonical_url if asset and asset.canonical_url else ""
+    if not target_url and finding.scan_id:
+        origin_scan = repository.get_scan(finding.scan_id, tenant_id=tenant_id)
+        target_url = origin_scan.target_url if origin_scan else ""
+    if not target_url:
+        flash("Cannot verify: this finding has no asset or source scan to re-scan.", "error")
+        return redirect(url_for("finding_detail", finding_id=finding_id)), 400
 
-    # Validate ScanAuthorization
     is_auth, reason, _ = verify_scan_authorization(tenant_id, target_url, "passive")
-    if not is_auth and asset:
-        # Auto-authorize verification scan for registered asset
-        future_iso = (datetime.now(timezone.utc) + timedelta(days=90)).isoformat()
-        new_auth = ScanAuthorization(
-            tenant_id=tenant_id,
-            asset_id=asset.id,
-            allowed_profiles="safe_active,passive,full",
-            valid_from=datetime.now(timezone.utc).isoformat(),
-            valid_until=future_iso,
-            approved_by=session.get("username", "analyst"),
-            notes="Auto-authorized for remediation verification",
-        )
-        repository.save_scan_authorization(new_auth)
+    if not is_auth:
+        flash(f"Cannot verify: {reason}", "error")
+        return redirect(url_for("finding_detail", finding_id=finding_id)), 403
 
     block_msg = _reject_unsafe_scan_target_at_submission(
         tenant_id,
@@ -3523,6 +3508,18 @@ def verify_finding(finding_id):
     if block_msg:
         flash(block_msg, "error")
         return redirect(url_for("finding_detail", finding_id=finding_id)), 400
+
+    if finding.status not in (FindingStatus.VERIFICATION_PENDING.value, FindingStatus.VERIFIED.value):
+        try:
+            repository.transition_finding_status(
+                finding_id=finding.id,
+                new_status=FindingStatus.VERIFICATION_PENDING.value,
+                actor_user_id=session.get("user_id", "analyst"),
+                tenant_id=tenant_id,
+                comment="Verification scan dispatched"
+            )
+        except Exception:
+            logging.getLogger(__name__).debug("Suppressed exception", exc_info=True)
 
     scan = ScanResult(
         tenant_id=tenant_id,

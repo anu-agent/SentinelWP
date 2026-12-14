@@ -22,6 +22,7 @@ All notable changes to SentinelWP are documented in this file.
 - `INSERT OR REPLACE` on parent tables replaced by UPSERT: re-saving a tenant no longer cascades deletes to its assets, audit log, API keys, etc.
 - PostgreSQL adapter: user management methods, `get_scan` with findings, `ensure_default_tenant`, asset monitoring/posture columns mapped in the ORM.
 - Duplicate business-unit codes rejected (409 / flash) instead of silently replacing the existing unit.
+- Remediation verification (`POST /finding/<id>/verify`): no longer crashes with `NameError` (missing `ScanResult` import). It now re-scans the finding's asset or its source scan target instead of falling back to `https://example.com`. A disabled asset is refused instead of being auto-authorized, and the finding moves to `VERIFICATION_PENDING` only once the scan is actually dispatched.
 
 ### Added
 - Mandatory justification for false positives: `FALSE_POSITIVE` transitions need a comment of at least 10 characters (`FalsePositiveJustificationError`, UI flash + HTTP 400, API `400 {"error": "Justification required"}`); reason, author and timestamp are stored in `false_positive_reason/by/at`, shown on the finding page and cleared when the finding is reopened. SQLite and PostgreSQL backends.
